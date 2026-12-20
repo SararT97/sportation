@@ -1,15 +1,15 @@
 # `cv/models/` — Local Model Weights Directory
 
-Model weight files (`*.pt`, `*.pth`, `*.onnx`, `*.weights`) are excluded via `.gitignore` because they exceed GitHub's file size limits and should not be stored in Git history.
+Model weight files (`*.pt`, `*.pth`, `*.onnx`, `*.weights`) are excluded via `.gitignore` because they exceed GitHub's 100 MB Git file limit.
 
-## Expected Weights (Local Placement)
+## Expected Model Slots
 
-Place your trained or downloaded weights in this directory (or point `SPORTATION_MODELS_DIR` in `.env` to your local models folder):
+You can either download the official Sportation weights from **GitHub Releases** (`sportation-cv download-models`) or bring your own custom-trained YOLO `.pt` weights via `.env` or CLI flags (`--player-model`, `--pitch-model`, `--ball-model`):
 
-| Role | Environment Variable | Description |
-| :--- | :--- | :--- |
-| Player / GK / Referee Detection | `SPORTATION_PLAYER_MODEL` | YOLO object detector for players, goalkeepers, and referees |
-| Pitch Keypoint Detection | `SPORTATION_PITCH_MODEL` | YOLO keypoint detector for pitch lines and corners (homography) |
-| Ball Detection | `SPORTATION_BALL_MODEL` | YOLO detector optimized for small ball detection |
+| Role | Default Filename | Environment Variable | Model Type |
+| :--- | :--- | :--- | :--- |
+| Player / GK / Referee | `player_detection.pt` | `SPORTATION_PLAYER_MODEL` | YOLO detector (`goalkeeper`, `player`, `referee`) |
+| Pitch Keypoints | `pitch_keypoint_detection.pt` | `SPORTATION_PITCH_MODEL` | YOLO pose/keypoint model **or** 32-class bbox keypoint model (auto-detected) |
+| Ball | `ball_detection.pt` | `SPORTATION_BALL_MODEL` | YOLO detector (used with `InferenceSlicer`) |
 
-> **Note:** This repository does not distribute copyrighted video datasets or third-party broadcast frames. Users are responsible for complying with the licenses of any pretrained or custom-trained weights they use (including Ultralytics AGPL-3.0).
+> **Note:** Teams and researchers can swap in their own fine-tuned weights at any time without modifying code.

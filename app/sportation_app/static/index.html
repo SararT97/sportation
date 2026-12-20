@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sportation — Match Analyzer</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="brand-card">
+          <div class="brand-logo-wrap" id="brandLogoWrap">
+            <img id="brandLogoImg" class="brand-logo-img hidden" alt="Club Logo" />
+            <div id="brandLogoFallback" class="brand-logo-fallback">SPT</div>
+          </div>
+          <div class="brand-meta">
+            <div class="brand-title" id="brandClubName">Sportation Club</div>
+            <div class="brand-sub">Powered by Sportation CV + ML</div>
+          </div>
+        </div>
+
+        <div class="lang-switch">
+          <button type="button" class="pill-btn active" id="langEnBtn" data-lang="en">EN</button>
+          <button type="button" class="pill-btn" id="langTrBtn" data-lang="tr">TR</button>
+          <span class="device-chip" id="deviceChip">CPU</span>
+        </div>
+
+        <nav class="nav-list">
+          <button type="button" class="nav-btn active" data-view="analyze">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_analyze">New Match Analysis</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="dashboard" id="navDashboardBtn">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_dashboard">Match Dashboard</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="club">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_club">Club &amp; Squad Studio</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="models">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_models">Models &amp; System</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-section">
+          <div class="sidebar-heading">
+            <span data-i18n="recent_matches">Recent Matches</span>
+            <button type="button" class="icon-btn" id="refreshJobsBtn" title="Refresh">↻</button>
+          </div>
+          <div class="jobs-list" id="jobsList">
+            <div class="empty-hint" data-i18n="no_matches">No analyzed matches yet.</div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button type="button" class="btn btn-teal btn-full" id="quickDemoBtn" data-i18n="quick_demo">
+            Run 1-Click Sample Demo
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="main-content">
+        <!-- VIEW 1: NEW MATCH ANALYSIS -->
+        <section class="view active" id="view-analyze">
+          <header class="page-header">
+            <div>
+              <h1 data-i18n="analyze_title">Analyze a Match</h1>
+              <p class="subtitle" data-i18n="analyze_sub">
+                Upload match footage for end-to-end CV + ML tracking, upload a tracking CSV, or launch a synthetic sample match.
+              </p>
+            </div>
+          </header>
+
+          <div class="mode-tabs">
+            <button type="button" class="tab-btn active" data-input-tab="video" data-i18n="tab_video">
+              Match Video (CV → ML)
+            </button>
+            <button type="button" class="tab-btn" data-input-tab="csv" data-i18n="tab_csv">
+              Tracking CSV (ML Fast Mode)
+            </button>
+          </div>
+
+          <!-- Video Analysis Form -->
+          <form class="card form-grid" id="videoForm">
+            <div class="form-row two-col">
+              <div class="field">
+                <label data-i18n="match_title">Match Title</label>
+                <input type="text" name="title" id="videoTitle" placeholder="e.g. Week 12 — Home vs Away" />
+              </div>
+              <div class="field">
+                <label data-i18n="compute_device">Compute Device</label>
+                <select name="device">
+                  <option value="auto">Auto (GPU if available)</option>
+                  <option value="cuda">CUDA GPU</option>
+                  <option value="cpu">CPU</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row two-col">
+              <div class="field">
+                <label data-i18n="team_a_label">Team A (Home)</label>
+                <div class="team-picker-row">
+                  <select id="videoTeam0Select"></select>
+                  <input type="text" name="team_0_name" id="videoTeam0Name" value="My Club" />
+                  <input type="color" name="team_0_color" id="videoTeam0Color" value="#528dff" />
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="team_b_label">Team B (Away)</label>
+                <div class="team-picker-row">
+                  <select id="videoTeam1Select"></select>
+                  <input type="text" name="team_1_name" id="videoTeam1Name" value="Opponent FC" />
+                  <input type="color" name="team_1_color" id="videoTeam1Color" value="#ed8996" />
+                </div>
+              </div>
+            </div>
+
+            <div class="dropzone" id="videoDropzone">
+              <input type="file" id="videoFileInput" name="file" accept=".mp4,.mov,.avi,.mkv,.webm" hidden />
+              <div class="dropzone-title" id="videoFileLabel" data-i18n="drop_video">
+                Drop match video (.mp4) here or click to browse
+              </div>
+              <div class="dropzone-sub" data-i18n="drop_video_hint">
+                Videos stay 100% on your local machine — nothing is uploaded to external servers.
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="local_video_path">Or enter a local disk path (ideal for 2–6 GB full matches)</label>
+              <input
+                type="text"
+                name="local_video_path"
+                id="localVideoPath"
+                placeholder="e.g. D:\Matches\match_first_half.mp4"
+              />
+            </div>
+
+            <div class="toggles-row">
+              <label class="toggle"><input type="checkbox" name="ball_detection" checked /> <span data-i18n="opt_ball">Ball Tracking</span></label>
+              <label class="toggle"><input type="checkbox" name="homography" checked /> <span data-i18n="opt_homography">2D Pitch Homography</span></label>
+              <label class="toggle"><input type="checkbox" name="show_radar" checked /> <span data-i18n="opt_radar">2D Tactical Radar Overlay</span></label>
+              <label class="toggle-inline">
+                <span data-i18n="opt_stride">Frame Stride:</span>
+                <input type="number" name="stride" value="1" min="1" max="10" class="small-num" />
+              </label>
+            </div>
+
+            <details class="advanced-box">
+              <summary data-i18n="custom_models_title">Custom YOLO Model Weights (Optional)</summary>
+              <div class="form-row three-col">
+                <div class="field">
+                  <label>Player Detector (.pt)</label>
+                  <input type="text" name="player_model" placeholder="Default: cv/models/player_detection.pt" />
+                </div>
+                <div class="field">
+                  <label>Pitch Keypoint (.pt)</label>
+                  <input type="text" name="pitch_model" placeholder="Default: cv/models/pitch_keypoint_detection.pt" />
+                </div>
+                <div class="field">
+                  <label>Ball Detector (.pt)</label>
+                  <input type="text" name="ball_model" placeholder="Default: cv/models/ball_detection.pt" />
+                </div>
+              </div>
+            </details>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="start_video_btn">
+                Start Video Analysis (CV + ML)
+              </button>
+              <span class="hint-text" id="videoModelWarning"></span>
+            </div>
+          </form>
+
+          <!-- CSV Fast Analysis Form -->
+          <form class="card form-grid hidden" id="csvForm">
+            <div class="form-row two-col">
+              <div class="field">
+                <label data-i18n="match_title">Match Title</label>
+                <input type="text" name="title" placeholder="e.g. Tracking CSV Analysis" value="Tracking CSV Match" />
+              </div>
+              <div class="field">
+                <label>FPS</label>
+                <input type="number" name="fps" value="25" min="1" max="120" step="0.5" />
+              </div>
+            </div>
+
+            <div class="form-row two-col">
+              <div class="field">
+                <label data-i18n="team_a_label">Team A (Home)</label>
+                <div class="team-picker-row">
+                  <select id="csvTeam0Select"></select>
+                  <input type="text" name="team_0_name" id="csvTeam0Name" value="My Club" />
+                  <input type="color" name="team_0_color" id="csvTeam0Color" value="#528dff" />
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="team_b_label">Team B (Away)</label>
+                <div class="team-picker-row">
+                  <select id="csvTeam1Select"></select>
+                  <input type="text" name="team_1_name" id="csvTeam1Name" value="Opponent FC" />
+                  <input type="color" name="team_1_color" id="csvTeam1Color" value="#ed8996" />
+                </div>
+              </div>
+            </div>
+
+            <div class="dropzone" id="csvDropzone">
+              <input type="file" id="csvFileInput" name="file" accept=".csv" hidden />
+              <div class="dropzone-title" id="csvFileLabel" data-i18n="drop_csv">
+                Drop tracking CSV file here or click to browse
+              </div>
+              <div class="dropzone-sub">
+                Required columns: frame, team_id, tracker_id, position_x, position_y
+              </div>
+            </div>
+
+            <div class="toggles-row">
+              <label class="toggle">
+                <input type="checkbox" name="stabilize_ids" />
+                <span data-i18n="opt_stabilize">Run Post-Hoc ID Stabilization</span>
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" data-i18n="start_csv_btn">
+                Analyze Tracking CSV (ML)
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- VIEW 2: MATCH DASHBOARD -->
+        <section class="view" id="view-dashboard">
+          <div id="dashboardEmpty" class="card empty-state">
+            <h2 data-i18n="no_match_selected">No Match Selected</h2>
+            <p class="subtitle" data-i18n="no_match_selected_sub">
+              Select a match from the left sidebar, upload a video/CSV, or run the 1-click sample demo.
+            </p>
+            <button type="button" class="btn btn-teal" id="emptyDemoBtn" data-i18n="quick_demo">
+              Run 1-Click Sample Demo
+            </button>
+          </div>
+
+          <div id="dashboardContent" class="hidden">
+            <header class="page-header match-header">
+              <div>
+                <div class="match-badges">
+                  <span class="status-badge" id="dashStatusBadge">COMPLETED</span>
+                  <span class="meta-chip" id="dashModeChip">DEMO</span>
+                </div>
+                <h1 id="dashTitle">Match Title</h1>
+                <p class="subtitle" id="dashMetaLine"></p>
+              </div>
+              <div class="header-actions">
+                <a class="btn btn-secondary hidden" id="dlSummaryBtn" download>JSON</a>
+                <a class="btn btn-secondary hidden" id="dlPlayersCsvBtn" download>Players CSV</a>
+                <button type="button" class="btn btn-danger" id="deleteJobBtn" data-i18n="delete_match">Delete</button>
+              </div>
+            </header>
+
+            <!-- Live Progress Banner -->
+            <div class="card progress-card hidden" id="progressCard">
+              <div class="progress-top">
+                <div>
+                  <strong id="progressStage">Running...</strong>
+                  <div class="subtitle" id="progressMessage"></div>
+                </div>
+                <div class="progress-right">
+                  <span class="progress-pct" id="progressPct">0%</span>
+                  <button type="button" class="btn btn-danger btn-sm" id="cancelJobBtn">Cancel</button>
+                </div>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Error Banner -->
+            <div class="card error-card hidden" id="errorCard">
+              <strong>Analysis Error</strong>
+              <pre id="errorText"></pre>
+            </div>
+
+            <!-- KPI Summary Strip -->
+            <div class="kpi-grid hidden" id="kpiGrid">
+              <div class="card kpi-card">
+                <div class="kpi-label" data-i18n="kpi_possession">Ball Possession</div>
+                <div class="kpi-dual" id="kpiPossession">—</div>
+                <div class="possession-bar">
+                  <div class="poss-a" id="possBarA" style="width: 50%"></div>
+                  <div class="poss-b" id="possBarB" style="width: 50%"></div>
+                </div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-label" data-i18n="kpi_distance">Total Running Distance</div>
+                <div class="kpi-dual" id="kpiDistance">—</div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-label" data-i18n="kpi_passes">Passes &amp; Accuracy</div>
+                <div class="kpi-dual" id="kpiPasses">—</div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-label" data-i18n="kpi_events">Shots &amp; Crosses</div>
+                <div class="kpi-dual" id="kpiEvents">—</div>
+              </div>
+            </div>
+
+            <!-- Dashboard Sub-Tabs -->
+            <div class="mode-tabs hidden" id="dashSubTabs">
+              <button type="button" class="tab-btn active" data-dash-tab="charts" data-i18n="dtab_charts">
+                Heatmaps &amp; Tactical Charts
+              </button>
+              <button type="button" class="tab-btn" data-dash-tab="players" data-i18n="dtab_players">
+                Player Stats &amp; Squad Mapping
+              </button>
+              <button type="button" class="tab-btn" data-dash-tab="video" data-i18n="dtab_video">
+                Video &amp; Markers
+              </button>
+              <button type="button" class="tab-btn" data-dash-tab="qa" data-i18n="dtab_qa">
+                Tactical Assistant (Q&amp;A)
+              </button>
+            </div>
+
+            <!-- Sub-tab: Charts -->
+            <div class="dash-pane active" id="pane-charts">
+              <div class="charts-grid" id="chartsGrid"></div>
+            </div>
+
+            <!-- Sub-tab: Players Table + Roster Mapping -->
+            <div class="dash-pane" id="pane-players">
+              <div class="card">
+                <div class="table-toolbar">
+                  <div class="filter-group">
+                    <select id="playerTeamFilter">
+                      <option value="all">All Teams</option>
+                      <option value="0">Team A</option>
+                      <option value="1">Team B</option>
+                    </select>
+                    <select id="playerSortSelect">
+                      <option value="running_distance_m">Sort by Running Distance</option>
+                      <option value="pass_count">Sort by Passes</option>
+                      <option value="pass_accuracy_pct">Sort by Pass Accuracy</option>
+                      <option value="gain_loss_diff">Sort by Gain - Loss</option>
+                    </select>
+                  </div>
+                  <div class="hint-text" data-i18n="mapping_hint">
+                    Assign detected Tracker IDs to real players from your Club &amp; Squad Studio.
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Team</th>
+                        <th>Tracker ID</th>
+                        <th>Assigned Squad Player</th>
+                        <th>Distance (m)</th>
+                        <th>Avg / Max Speed (km/h)</th>
+                        <th>Passes (Succ / Tot)</th>
+                        <th>Pass Acc %</th>
+                        <th>Gains / Losses</th>
+                      </tr>
+                    </thead>
+                    <tbody id="playersTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tab: Video & Markers -->
+            <div class="dash-pane" id="pane-video">
+              <div class="video-layout">
+                <div class="card video-player-card">
+                  <div id="noVideoNotice" class="empty-hint">
+                    No annotated video for this match (CSV / Demo mode). Run a Video Analysis job to watch annotated footage here.
+                  </div>
+                  <video id="matchVideoPlayer" class="match-video hidden" controls playsinline></video>
+                </div>
+                <div class="card markers-card">
+                  <h3 data-i18n="markers_title">Tactical Video Markers</h3>
+                  <form id="markerForm" class="marker-form">
+                    <input type="text" id="markerLabel" placeholder="e.g. High Press Recovery" required />
+                    <input type="text" id="markerNote" placeholder="Optional coaching note..." />
+                    <button type="submit" class="btn btn-primary btn-sm" data-i18n="add_marker_btn">
+                      + Add Marker at Current Time
+                    </button>
+                  </form>
+                  <div id="markersList" class="markers-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tab: Tactical Assistant -->
+            <div class="dash-pane" id="pane-qa">
+              <div class="card qa-card">
+                <h3 data-i18n="qa_title">Tactical Match Assistant</h3>
+                <p class="subtitle" data-i18n="qa_sub">
+                  Answers strictly from measured match metrics (works offline locally; automatically uses Gemini or OpenAI when API keys are set in .env).
+                </p>
+                <div class="quick-prompts">
+                  <button type="button" class="chip-btn" data-prompt="Summarize this match's key stats.">Match Summary</button>
+                  <button type="button" class="chip-btn" data-prompt="Who covered the highest running distance?">Top Runners</button>
+                  <button type="button" class="chip-btn" data-prompt="Compare pass accuracy and pitch zones between teams.">Pass &amp; Zone Breakdown</button>
+                  <button type="button" class="chip-btn" data-prompt="How many shots and crosses were detected?">Shots &amp; Crosses</button>
+                </div>
+                <div class="chat-log" id="chatLog"></div>
+                <form id="qaForm" class="qa-form">
+                  <input type="text" id="qaInput" placeholder="Ask about possession, distances, passes, zones..." required />
+                  <button type="submit" class="btn btn-primary">Ask</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: CLUB & SQUAD STUDIO -->
+        <section class="view" id="view-club">
+          <header class="page-header">
+            <div>
+              <h1 data-i18n="club_title">Club &amp; Squad Personalization Studio</h1>
+              <p class="subtitle" data-i18n="club_sub">
+                Customize your club name, logo, kit colors, teams, and player rosters. Everything is stored privately on your computer.
+              </p>
+            </div>
+          </header>
+
+          <div class="two-col-layout">
+            <!-- Branding Card -->
+            <div class="card">
+              <h3 data-i18n="club_branding">Club Branding &amp; Logo</h3>
+              <div class="logo-uploader">
+                <div class="logo-preview-box">
+                  <img id="studioLogoImg" class="studio-logo-img hidden" alt="Club Logo Preview" />
+                  <div id="studioLogoFallback" class="studio-logo-fallback">SPT</div>
+                </div>
+                <div class="logo-actions">
+                  <input type="file" id="logoFileInput" accept=".png,.jpg,.jpeg,.webp,.svg" hidden />
+                  <button type="button" class="btn btn-primary btn-sm" id="uploadLogoBtn" data-i18n="upload_logo">Upload Club Logo</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="removeLogoBtn" data-i18n="remove_logo">Remove Logo</button>
+                  <div class="hint-text">PNG, JPG, WebP or SVG (max 5 MB)</div>
+                </div>
+              </div>
+
+              <form id="brandingForm" class="form-grid">
+                <div class="field">
+                  <label data-i18n="club_name_label">Club Name</label>
+                  <input type="text" id="clubNameInput" required />
+                </div>
+                <div class="form-row three-col">
+                  <div class="field">
+                    <label>Short Code</label>
+                    <input type="text" id="clubShortInput" maxlength="8" />
+                  </div>
+                  <div class="field">
+                    <label>Primary Color</label>
+                    <input type="color" id="clubPrimaryColor" value="#528dff" />
+                  </div>
+                  <div class="field">
+                    <label>Secondary Color</label>
+                    <input type="color" id="clubSecondaryColor" value="#51d9c1" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary" data-i18n="save_branding">Save Club Branding</button>
+              </form>
+            </div>
+
+            <!-- Teams & Roster Card -->
+            <div class="card">
+              <h3 data-i18n="teams_roster">Teams &amp; Squad Rosters</h3>
+              <form id="addTeamForm" class="inline-form">
+                <input type="text" id="newTeamName" placeholder="New Team Name (e.g. U19 Squad or Rival FC)" required />
+                <input type="color" id="newTeamColor" value="#528dff" />
+                <button type="submit" class="btn btn-teal btn-sm">+ Add Team</button>
+              </form>
+
+              <div class="team-pills" id="studioTeamPills"></div>
+
+              <div id="selectedTeamPanel" class="roster-panel hidden">
+                <div class="roster-header">
+                  <div>
+                    <strong id="selectedTeamTitle">Team Name</strong>
+                    <span class="hint-text" id="selectedTeamCount">0 players</span>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" id="deleteSelectedTeamBtn">Delete Team</button>
+                </div>
+
+                <form id="addPlayerForm" class="inline-form">
+                  <input type="number" id="newPlayerNum" placeholder="#" min="1" max="99" class="small-num" required />
+                  <input type="text" id="newPlayerName" placeholder="Player Full Name" required />
+                  <select id="newPlayerPos">
+                    <option value="GK">GK</option>
+                    <option value="DEF">DEF</option>
+                    <option value="MID" selected>MID</option>
+                    <option value="FWD">FWD</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-sm">+ Add Player</button>
+                </form>
+
+                <div class="roster-list" id="rosterList"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: MODELS & SYSTEM -->
+        <section class="view" id="view-models">
+          <header class="page-header">
+            <div>
+              <h1 data-i18n="models_title">Models &amp; System Diagnostics</h1>
+              <p class="subtitle" data-i18n="models_sub">
+                Check GPU availability, verify YOLO .pt model weights, or download official release weights.
+              </p>
+            </div>
+            <button type="button" class="btn btn-primary" id="downloadModelsBtn" data-i18n="download_models_btn">
+              Download Official Models
+            </button>
+          </header>
+
+          <div class="card">
+            <div class="sys-summary" id="modelsSummary"></div>
+            <div class="models-grid" id="modelsGrid"></div>
+            <div class="hint-text" id="modelDownloadStatus" style="margin-top: 12px;"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Fullscreen Chart Lightbox -->
+    <div class="lightbox hidden" id="lightbox">
+      <div class="lightbox-inner">
+        <div class="lightbox-bar">
+          <strong id="lightboxTitle">Chart</strong>
+          <div>
+            <a id="lightboxDownload" class="btn btn-secondary btn-sm" download>Download PNG</a>
+            <button type="button" class="btn btn-danger btn-sm" id="lightboxClose">✕</button>
+          </div>
+        </div>
+        <img id="lightboxImg" alt="Enlarged chart" />
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

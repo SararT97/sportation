@@ -104,7 +104,7 @@ jobs:
           import sys
 
           py_files = []
-          for folder in ("cv", "ml"):
+          for folder in ("cv", "ml", "app"):
               if os.path.isdir(folder):
                   for root, _, files in os.walk(folder):
                       for f in files:
@@ -112,11 +112,11 @@ jobs:
                               py_files.append(os.path.join(root, f))
 
           if not py_files:
-              print("No Python source files in cv/ or ml/ yet (skeleton phase).")
+              print("No Python source files found yet.")
               sys.exit(0)
 
           ok = True
-          for folder in ("cv", "ml"):
+          for folder in ("cv", "ml", "app"):
               if os.path.isdir(folder):
                   if not compileall.compile_dir(folder, quiet=1):
                       ok = False
@@ -127,9 +127,18 @@ jobs:
 
       - name: Lint Python files with Ruff (if Python code exists)
         run: |
-          if find cv ml -name "*.py" 2>/dev/null | grep -q .; then
+          if find cv ml app -name "*.py" 2>/dev/null | grep -q .; then
             pip install --quiet ruff
-            ruff check cv ml --select E9,F63,F7,F82
+            ruff check cv ml app --select E9,F63,F7,F82
           else
-            echo "No Python source files in cv/ or ml/ yet; skipping ruff."
+            echo "No Python source files found; skipping ruff."
+          fi
+
+      - name: Run lightweight unit & API tests (cv, ml, app)
+        run: |
+          if [ -d cv/tests ] || [ -d ml/tests ] || [ -d app/tests ]; then
+            pip install --quiet pytest numpy opencv-python-headless pandas scipy matplotlib seaborn scikit-learn fastapi httpx python-multipart uvicorn
+            PYTHONPATH=cv:ml:app pytest -q
+          else
+            echo "No test suites present yet; skipping pytest."
           fi

@@ -1,62 +1,165 @@
-# Sportation
-
 <p align="center">
-  <strong>Modular Computer Vision & Machine Learning Football Analytics Platform</strong>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.png" />
+    <img src="docs/assets/logo-dark.png" alt="Sportation Logo" width="360" />
+  </picture>
 </p>
 
+<h3 align="center">
+  Open-Source Football Computer Vision, Machine Learning &amp; Match Analyzer Studio
+</h3>
+
 <p align="center">
-  🇬🇧 <strong>English</strong> | 🇹🇷 <a href="README.tr.md">Türkçe</a>
+  🇬🇧 <strong>English</strong> &nbsp;|&nbsp; 🇹🇷 <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
-  <a href="docs/ROADMAP.md"><img src="https://img.shields.io/badge/Status-Active%20Refactoring-orange.svg" alt="Status"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen.svg" alt="PRs Welcome"></a>
+  <a href="#quick-installation"><img src="https://img.shields.io/badge/Setup-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Docker-528dff.svg" alt="Setup"></a>
+  <a href="#visual-showcase"><img src="https://img.shields.io/badge/Pipeline-CV%20%2B%20ML%20%2B%20Local%20Studio-51d9c1.svg" alt="Pipeline"></a>
 </p>
 
 ---
 
-## Overview
-
-**Sportation** is an open-source football (soccer) video and tracking analytics platform built over 1–2 years of research and engineering. It transforms broadcast football footage into structured 2D pitch coordinates, physical performance metrics, tactical visualizations, and natural-language tactical Q&A.
-
-The repository is structured as a modular monorepo:
-- **`cv/` — Computer Vision Pipeline**: Player, goalkeeper, referee, ball, and pitch keypoint detection; homography projection to a 2D pitch plane; team classification (CLIP + HSV + UMAP/KMeans); per-team multi-object tracking (ByteTrack); Kalman-filtered ball tracking; and real-world speed/distance extraction.
-- **`ml/` — Machine Learning & Tactical Analytics**: Pass detection, shot & cross detection, possession calculation, running distance analysis, heatmaps, passing networks, average positions, Kloppy integration, and optional RAG-based tactical Q&A.
-- **`rl/` — Reinforcement Learning *(Planned — Phase 3)***: Tactical simulation and decision-making modules will be integrated in a future release once CV and ML stabilization is complete.
-
-> **Current Development Status:** The repository foundation is now live while the `cv/` and `ml/` modules undergo modular refactoring and cleanup ahead of our first public `v0.1.0` release. See [docs/ROADMAP.md](docs/ROADMAP.md).
+<p align="center">
+  <img src="docs/assets/cv_tracking_demo.gif" alt="Sportation Live Computer Vision Tracking & Tactical Radar Demo" width="820" />
+  <br />
+  <em>Real-time player, goalkeeper, referee &amp; ball tracking, stable 1–12 jersey IDs, speed/distance estimation, and 2D tactical radar projection.</em>
+</p>
 
 ---
 
-## System Architecture
+## Why Sportation?
+
+**Sportation** turns raw football match footage into actionable physical and tactical intelligence—running **100% locally on your club's own computer or GPU server** so match footage, squad rosters, and club branding stay completely private.
+
+- **Computer Vision Engine (`cv/`)**: Detects players, goalkeepers, referees, ball (`InferenceSlicer` + Kalman filter), and pitch keypoints/homography; classifies teams automatically (CLIP + HSV + UMAP/KMeans + sliding-window `TeamTracker`); assigns bounded `1..12` stable player IDs (`StableIDAllocator`); and projects every player onto a 105m × 68m 2D tactical radar.
+- **Machine Learning & Tactical Analytics (`ml/`)**: Extracts per-player and team running distances, ball possession percentages, pass maps, weighted passing networks, pass zone distributions (defensive / middle / attacking thirds), spatial heatmaps, average formation positions, shots & crosses, defensive transition shapes, and natural-language tactical Q&A.
+- **Club-Ready Match Analyzer Studio (`app/`)**: Local Web & Native Desktop UI with drag-and-drop video upload (or direct local path for 2–6 GB full matches), fast CSV mode, 1-click sample demo, **custom Club Logo & Squad Roster Studio**, CV Tracker ID → real player mapping, range-streaming video review with timestamped markers, and EN/TR interface.
+
+---
+
+## Visual Showcase
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/heatmaps_top4.png" alt="Featured Players Spatial Heatmaps" width="100%" />
+      <br />
+      <strong>Player Spatial Heatmaps (Top 4 Featured)</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/passing_network.png" alt="Team Passing Network" width="100%" />
+      <br />
+      <strong>Weighted Team Passing Network</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/average_positions.png" alt="Average Player Positions" width="100%" />
+      <br />
+      <strong>Average Formation Positions</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/pass_zones.png" alt="Pass Distribution by Pitch Thirds" width="100%" />
+      <br />
+      <strong>Successful Pass Distribution by Pitch Thirds</strong>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/coach_assistant.jpg" alt="Sportation Tactical Assistant for Coaches" width="680" />
+  <br />
+  <em>Ask the built-in Tactical Assistant questions about possession, top runners, pass accuracy, and pitch zones directly from your analyzed match data.</em>
+</p>
+
+---
+
+## How Teams Use Sportation (3 Simple Steps)
 
 ```mermaid
 flowchart LR
-    V["Match Video\n(User-Provided)"] --> CV["cv/\nDetection, Homography,\nTeam ID & Tracking"]
-    CV -->|"Structured Tracking CSV\n(2D Pitch Coordinates)"| ML["ml/\nPass/Shot/Possession,\nHeatmaps & RAG Q&A"]
-    CV -.->|"Planned (Future Phase)"| RL["rl/\nReinforcement Learning"]
-    ML -.->|"Planned (Future Phase)"| RL
+    S1["1. Personalize Club\nUpload Club Logo,\nKit Colors & Squad Roster"] --> S2["2. Analyze Match\nUpload Video (.mp4),\nTracking CSV or 1-Click Demo"]
+    S2 --> S3["3. Review & Export\nHeatmaps, Pass Networks,\nDistances, Video Markers & Q&A"]
 ```
 
-For full module boundaries and data contracts, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+1. **Personalize Your Club (`Club & Squad Studio`)**: Upload your club crest/logo, set kit colors, and add your own teams and player rosters (`#Number`, Name, `GK/DEF/MID/FWD`). Everything stays privately in your local `outputs/workspace/`.
+2. **Analyze a Match (`New Match Analysis`)**:
+   - **Full Video Mode (CV → ML)**: Drop a match `.mp4` (or paste a local disk path for 2–6 GB matches) and track live frame-by-frame progress.
+   - **Fast CSV Mode (No GPU Required)**: Upload any 2D tracking CSV and generate full analytics in seconds.
+   - **1-Click Sample Demo**: Test the entire dashboard immediately with synthetic data—zero setup required.
+3. **Explore & Map Real Players (`Match Dashboard`)**: Inspect heatmaps, passing networks, average positions, running distances, watch the annotated video with timestamped tactical markers, map CV Tracker IDs (`#1..12`) to your real squad players, and query the Tactical Q&A Assistant.
+
+---
+
+## Quick Installation
+
+### Option 1 — Windows One-Click Setup (Recommended for Clubs & Analysts)
+1. Download this repository (**Code → Download ZIP** or `git clone https://github.com/SararT97/sportation.git`).
+2. Run **`install.ps1`** in PowerShell:
+   ```powershell
+   .\install.ps1                 # Full install (CV + ML + Match Analyzer UI)
+   .\install.ps1 -LightMode      # Fast CPU-only install (ML + UI + Sample Demo)
+   .\install.ps1 -DesktopWindow  # Adds native desktop window support (pywebview)
+   ```
+3. Double-click **`start_sportation.bat`** — Sportation Match Analyzer opens at `http://127.0.0.1:8000`!
+
+### Option 2 — macOS / Linux Setup
+```bash
+git clone https://github.com/SararT97/sportation.git
+cd sportation
+bash ./install.sh          # or: bash ./install.sh --light --desktop
+bash ./start.sh
+```
+
+### Option 3 — Developer `pip` Install
+```bash
+git clone https://github.com/SararT97/sportation.git
+cd sportation
+pip install -e ./ml -e ./app        # ML + Match Analyzer UI
+pip install -e ./cv                 # Full CV pipeline (YOLO + PyTorch)
+sportation-app                      # Add --desktop for native window, or --host 0.0.0.0 for club LAN
+```
+
+### Option 4 — Docker Compose
+```bash
+# Fast CPU mode (Match Analyzer UI + ML Analytics + CSV Upload + Sample Demo)
+docker compose up --build
+
+# Full NVIDIA GPU mode (CV Video Tracking + ML Analytics)
+docker compose --profile gpu up --build
+```
+
+---
+
+## YOLO Model Weights
+
+Trained `.pt` model files exceed GitHub's 100 MB Git limit and are distributed separately:
+- Download official Sportation weights from **GitHub Releases** via the UI (**Models & System → Download Official Models**) or CLI:
+  ```bash
+  sportation-cv download-models --models-dir ./cv/models
+  ```
+- Or use your own custom-trained `.pt` weights directly in the UI or `.env` (see [cv/models/README.md](cv/models/README.md)).
 
 ---
 
 ## Repository Structure
 
 ```text
-Sportation/
-├── .github/                # CODEOWNERS, PR/Issue templates, CI workflow
-├── cv/                     # Computer Vision module (detection, homography, tracking)
-│   └── models/             # Local model weights directory (gitignored; see cv/models/README.md)
-├── ml/                     # Machine Learning, analytics, visualizations & RAG
-│   └── data/               # Local tracking CSV directory (gitignored; see ml/data/README.md)
-├── docs/                   # Architecture & project roadmap
-├── .env.example            # Environment variable template (never commit .env)
-├── CONTRIBUTING.md         # Contributor guide & PR review process
-├── CODE_OF_CONDUCT.md      # Community guidelines
-├── SECURITY.md             # Vulnerability reporting policy
+sportation/
+├── .github/                # CODEOWNERS, PR/Issue templates, automated CI & pytest
+├── app/                    # FastAPI backend & Sportation Match Analyzer Web/Desktop UI
+├── cv/                     # sportation-cv package (YOLO, Homography, Team ID, Tracking, CLI)
+├── ml/                     # sportation-ml package (Distances, Passes, Heatmaps, Q&A, CLI)
+├── docs/                   # Architecture, roadmap & README visual showcase assets
+├── install.ps1 / install.sh
+├── start_sportation.bat / start.sh
+├── Dockerfile & docker-compose.yml
+├── .env.example            # Optional API keys & custom model path template
+├── CONTRIBUTING.md         # Fork -> Branch -> PR contribution guide
 ├── LICENSE                 # GNU AGPL-3.0 License
 ├── README.md               # English documentation (default)
 └── README.tr.md            # Turkish documentation
@@ -64,52 +167,25 @@ Sportation/
 
 ---
 
-## Getting Started
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/SararT97/Sportation.git
-   cd Sportation
-   ```
-
-2. **Configure environment variables**
-   ```bash
-   cp .env.example .env
-   ```
-   Edit `.env` with your local model paths and optional LLM API keys (`GEMINI_API_KEY` / `OPENAI_API_KEY`). **Never commit `.env`.**
-
-3. **Explore module setup guides**
-   - Computer Vision pipeline: [cv/README.md](cv/README.md)
-   - Machine Learning & Analytics: [ml/README.md](ml/README.md)
-
----
-
 ## Data, Media & Third-Party License Notice
 
-- **No Copyrighted Broadcast Footage or Datasets Included:** This repository does **not** distribute match videos, extracted video frames, or third-party broadcast datasets. Users must supply their own properly licensed match footage and tracking data.
-- **Model Weights:** Trained weights (`.pt`, `.onnx`, etc.) are excluded from Git version control. See [cv/models/README.md](cv/models/README.md) for expected model interfaces.
-- **License:** Sportation is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE). Third-party dependencies (including `ultralytics` YOLO under AGPL-3.0 and other Python packages) remain subject to their respective licenses.
+- **No Copyrighted Broadcast Footage or Datasets Included:** This repository does **not** distribute raw match videos, extracted video datasets, or third-party club rosters. All user-uploaded videos, club logos, and rosters stay strictly local (`outputs/workspace/`).
+- **License:** Sportation is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE). Third-party dependencies (including `ultralytics` YOLO under AGPL-3.0) remain subject to their respective licenses.
 
 ---
 
 ## Contributing
 
-External contributions are warmly welcome! All changes follow a **Fork → Branch → Pull Request** workflow, and every pull request is reviewed and approved by the project maintainer ([@SararT97](https://github.com/SararT97)) before merging into `main`.
-
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request.
+Contributions are warmly welcome! All changes follow a **Fork → Branch → Pull Request** workflow, and every pull request requires automated CI checks and explicit approval from [@SararT97](https://github.com/SararT97) via `.github/CODEOWNERS`. Please read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
 ## Contributors & Team
 
-Sportation is the result of collaborative work by:
-
 | Contributor | GitHub | Focus Area |
 | :--- | :--- | :--- |
 | **SararT97** | [@SararT97](https://github.com/SararT97) | Project Lead & Maintainer |
 | **Mevlüt Kaya** | [@Kayamev](https://github.com/Kayamev) | Computer Vision |
-| **Mehmet Gür** | [@mehmettgur](https://github.com/mehmettgur) | Computer Vision & RL |
+| **Mehmet Gür** | [@mehmettgur](https://github.com/mehmettgur) | Computer Vision |
 | **Tuana Canal** | [@tuanacanal](https://github.com/tuanacanal) | Computer Vision (Pitch / Keypoint Detection) |
 | **Yusuf Emir Cömert** | [@yusufemircomert](https://github.com/yusufemircomert) | Machine Learning, Tactical Analytics & RAG |
-
-*Thank you to everyone who has contributed to building and improving Sportation.*
