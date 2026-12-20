@@ -1,0 +1,43 @@
+services:
+  # Fast CPU container (Match Analyzer UI + ML Analytics + Sample Demo + CSV Upload)
+  sportation:
+    build:
+      context: .
+      args:
+        INSTALL_CV: "false"
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./outputs/workspace:/workspace/outputs/workspace
+      - ./cv/models:/workspace/cv/models
+    restart: unless-stopped
+
+  # Full GPU container (Match Analyzer UI + Full CV Video Tracking + ML Analytics)
+  # Start with: docker compose --profile gpu up --build
+  sportation-gpu:
+    profiles: ["gpu"]
+    build:
+      context: .
+      args:
+        INSTALL_CV: "true"
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SPORTATION_DEVICE=cuda
+    volumes:
+      - ./outputs/workspace:/workspace/outputs/workspace
+      - ./cv/models:/workspace/cv/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped

@@ -1,21 +1,20 @@
 # Sportation Roadmap
 
-## Phase 1 — Repository Foundation (Current)
-- [x] Establish clean monorepo structure (`cv/`, `ml/`, `docs/`) ready for future `rl/` integration
+## Phase 1 — Repository Foundation ✅
+- [x] Establish clean monorepo structure (`cv/`, `ml/`, `app/`, `docs/`)
 - [x] Configure contributor governance (`CODEOWNERS`, PR/Issue templates, `CONTRIBUTING.md`, `SECURITY.md`)
-- [x] Set up CI hygiene checks (Python syntax, Ruff lint, secret & oversized file guards)
+- [x] Set up CI hygiene & automated `pytest` workflow
 - [x] Publish bilingual documentation (`README.md` + `README.tr.md`) under GNU AGPL-3.0
 
-## Phase 2 — CV & ML Refactoring and Public Release (`v0.1.0`)
-- [ ] Refactor and migrate `cv/` modular pipeline with clean CLI entrypoints, relative paths, and environment-based config
-- [ ] Refactor and migrate `ml/` analytics, visualization, Kloppy, and RAG modules (removing all hardcoded paths and loading API keys strictly from `.env`)
-- [ ] Standardize the CV → ML tracking CSV schema and document sample format
-- [ ] Add unit/smoke tests for core CV and ML utilities
-- [ ] Run full pre-publish security & size audit
-- [ ] Flip repository from Private to **Public** and enable GitHub Branch Protection Rulesets on `main`
-- [ ] Tag and publish `v0.1.0`
+## Phase 2 — CV, ML & Match Analyzer Studio (`v0.1.0`) ✅
+- [x] Modular `sportation-cv` package (`cv/`) with auto bbox/keypoint pitch detection, shared CLIP backbone, bounded 1..12 `StableIDAllocator`, model manager, CLI, and unit tests
+- [x] Modular `sportation-ml` package (`ml/`) with running distances, possession, pass detection & zones, shot/cross detection, high-res vector pitch visualizations, offline/LLM Q&A, synthetic sample demo, CLI, and unit tests
+- [x] Local Web & Desktop **Sportation Match Analyzer (`app/`)** with Video/CSV/Demo modes, live progress, Club Logo & Squad Personalization Studio, Tracker ID → Player mapping, video markers, and EN/TR UI
+- [x] Effortless setup: Windows (`install.ps1` + `start_sportation.bat`), macOS/Linux (`install.sh` + `start.sh`), and CPU/GPU `Dockerfile` + `docker-compose.yml`
+- [ ] Publish trained `.pt` weights to GitHub Releases (`v0.1.0-models`)
+- [ ] Activate GitHub Branch Protection Rulesets and tag `v0.1.0`
 
-## Phase 3 — Reinforcement Learning Integration (`v0.2.0` — Planned)
-- [ ] Clean, modularize, and document the `rl/` module
-- [ ] Integrate `rl/` with the standardized `cv/` + `ml/` tracking schema
-- [ ] Add reproducible training/evaluation configs and documentation
+## Future Enhancements
+- [ ] Multi-match season dashboards and trend comparison across fixtures
+- [ ] Exportable branded PDF match reports directly from the Match Analyzer UI
+- [ ] Live camera / RTSP stream ingestion support

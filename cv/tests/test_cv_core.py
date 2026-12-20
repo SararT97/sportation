@@ -1,0 +1,153 @@
+"""Unit tests for core algorithmic components of sportation_cv (no GPU/weights required)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sportation_cv.ball import BallKalmanTracker
+from sportation_cv.config import (
+    BALL_ENTITY_ID,
+    ModelPaths,
+    PipelineOptions,
+)
+from sportation_cv.models import check_models
+from sportation_cv.pitch import (
+    DEFAULT_PITCH_CONFIG,
+    PitchKeypoints,
+    SoccerPitchConfiguration,
+    ViewTransformer,
+    compute_view_transformer,
+)
+from sportation_cv.pipeline import TRACKING_CSV_COLUMNS, _append_csv_rows
+from sportation_cv.team import TeamTracker
+from sportation_cv.tracking import (
+    PlayerDataExtractor,
+    PlayerSpeedEstimator,
+    StableIDAllocator,
+    StableIDConfig,
+)
+
+
+def test_pitch_configuration_has_32_vertices() -> None:
+    cfg = SoccerPitchConfiguration()
+    assert len(cfg.vertices) == 32
+    assert len(cfg.labels) == 32
+    assert len(cfg.colors) == 32
+    assert cfg.length == 10500
+    assert cfg.width == 6800
+
+
+def test_view_transformer_scales_points_accurately() -> None:
+    src = np.array([[0, 0], [100, 0], [100, 50], [0, 50]], dtype=np.float32)
+    dst = np.array([[0, 0], [1000, 0], [1000, 500], [0, 500]], dtype=np.float32)
+    vt = ViewTransformer(src, dst)
+
+    pts = np.array([[50, 25], [25, 10]], dtype=np.float32)
+    out = vt.transform_points(pts)
+    assert np.allclose(out, [[500, 250], [250, 100]], atol=1e-2)
+
+
+def test_compute_view_transformer_returns_none_when_insufficient_points() -> None:
+    kp = PitchKeypoints(xy=np.zeros((1, 32, 2), dtype=np.float32))
+    kp.xy[0, 0] = [10.0, 20.0]
+    kp.xy[0, 1] = [30.0, 40.0]
+    assert compute_view_transformer(kp, DEFAULT_PITCH_CONFIG) is None
+
+
+def test_player_speed_and_distance_estimator() -> None:
+    # 1 pixel == 10 cm homography
+    src = np.array([[0, 0], [100, 0], [100, 100], [0, 100]], dtype=np.float32)
+    dst = src * 10.0
+    vt = ViewTransformer(src, dst)
+
+    est = PlayerSpeedEstimator(frame_rate=25.0, transformer=vt)
+    extractor = PlayerDataExtractor(est)
+
+    # Move +10 px in X (= +100 cm = 1.0 m) over 25 frames (= 1.0 second) => 100 cm/s, angle 0 deg
+    extractor.update(tracker_id=7, raw_position=(10.0, 10.0), frame_index=0, team_id=0)
+    extractor.update(tracker_id=7, raw_position=(20.0, 10.0), frame_index=25, team_id=0)
+
+    data = extractor.extract_frame_data(tracker_ids=[7], team_ids=[0])
+    row = data[(0, 7)]
+    assert row["speed"] == pytest.approx(100.0, rel=1e-3)
+    assert row["total_distance_m"] == pytest.approx(1.0, rel=1e-3)
+
+
+def test_team_tracker_smooths_transient_misclassifications() -> None:
+    tt = TeamTracker(window_size=10, confidence_threshold=0.7)
+    for _ in range(8):
+        assert tt.update_team_prediction(1, 0) == 0
+    # Two noisy frames predicting team 1 should NOT flip team 0
+    assert tt.update_team_prediction(1, 1) == 0
+    assert tt.update_team_prediction(1, 1) == 0
+
+
+def test_stable_id_allocator_keeps_ids_bounded_1_to_12() -> None:
+    allocator = StableIDAllocator(StableIDConfig(max_ids_per_team=12), frame_wh=(1920, 1080))
+    rng = np.random.default_rng(42)
+
+    # Simulate 15 players in Team 0 simultaneously — IDs must remain in 1..12
+    anchors = np.column_stack([np.linspace(100, 1800, 15), np.full(15, 500.0)]).astype(np.float32)
+    feats = rng.normal(size=(15, 32)).astype(np.float32)
+    feats /= np.linalg.norm(feats, axis=1, keepdims=True) + 1e-9
+    raw_teams = np.zeros(15, dtype=int)
+    tids = list(range(100, 115))
+
+    assigned = allocator.step_anchors(0, anchors, feats, raw_teams, tids)
+    assert len(assigned) == 15
+    assert all(1 <= jid <= 12 for jid in assigned)
+
+    # Next frame with tiny jitter must keep identical IDs for tracked players
+    assigned_next = allocator.step_anchors(1, anchors + 1.0, feats, raw_teams, tids)
+    assert assigned_next[:12] == assigned[:12]
+
+
+def test_ball_kalman_tracker_selects_closest_candidate() -> None:
+    kt = BallKalmanTracker()
+    idx0 = kt.update_points(np.array([[100.0, 200.0]], dtype=np.float32))
+    assert idx0 == 0
+    # Provide two candidates: one near (102, 201) and a false positive far away at (900, 900)
+    idx1 = kt.update_points(np.array([[900.0, 900.0], [102.0, 201.0]], dtype=np.float32))
+    assert idx1 == 1
+
+
+def test_check_models_reports_missing_and_existing(tmp_path: Path) -> None:
+    player_pt = tmp_path / "player.pt"
+    player_pt.write_bytes(b"fake-weights")
+    paths = ModelPaths(
+        player_model=player_pt,
+        pitch_model=tmp_path / "missing_pitch.pt",
+        ball_model=tmp_path / "missing_ball.pt",
+    )
+    statuses = {s.role: s for s in check_models(paths)}
+    assert statuses["player"].exists is True
+    assert statuses["pitch"].exists is False
+    assert statuses["ball"].exists is False
+
+
+def test_csv_export_matches_ml_schema_contract() -> None:
+    rows = []
+    frame_data = {
+        (0, 55): {
+            "jersey_id": 9,
+            "position": (5250.0, 3400.0),
+            "speed": 450.0,
+            "total_distance_m": 120.4,
+        },
+        (BALL_ENTITY_ID, BALL_ENTITY_ID): {
+            "position": (5300.0, 3410.0),
+            "speed": 900.0,
+            "total_distance_m": 40.0,
+        },
+    }
+    _append_csv_rows(rows, frame_index=3, frame_data=frame_data, options=PipelineOptions())
+    assert len(rows) == 2
+    assert list(rows[0].keys()) == TRACKING_CSV_COLUMNS
+    # Player should export stable jersey_id (9), not raw ByteTrack ID (55)
+    assert rows[0]["team_id"] == 0
+    assert rows[0]["tracker_id"] == 9
+    assert rows[1]["team_id"] == BALL_ENTITY_ID
+    assert rows[1]["tracker_id"] == BALL_ENTITY_ID
