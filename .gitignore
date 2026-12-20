@@ -1,0 +1,114 @@
+# =============================================================================
+# Python
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+.conda/
+
+# Testing / Lint caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# =============================================================================
+# Jupyter Notebooks
+# =============================================================================
+.ipynb_checkpoints/
+
+# =============================================================================
+# Secrets & Environment Variables (NEVER COMMIT)
+# =============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*secret*.json
+service-account*.json
+
+# =============================================================================
+# Large Media, Datasets & Model Weights (GitHub 100 MB limit & copyright)
+# =============================================================================
+# Videos
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.flv
+*.wmv
+
+# Model weights & checkpoints
+*.pt
+*.pth
+*.onnx
+*.engine
+*.trt
+*.weights
+*.h5
+*.ckpt
+*.safetensors
+*.tflite
+
+# Archives & large binary data
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# Local working data & generated outputs
+runs/
+outputs/
+tmp/
+.qa/
+cv/models/*
+!cv/models/README.md
+ml/data/*
+!ml/data/README.md
+!ml/data/sample_*.csv
+chroma_db/
+*.sqlite3
+
+# =============================================================================
+# IDE & OS Artifacts
+# =============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk

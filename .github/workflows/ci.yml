@@ -1,0 +1,135 @@
+name: CI Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-and-syntax:
+    name: Repo Hygiene, Secret Guard & Python Syntax
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check for oversized files (> 25 MB)
+        run: |
+          python3 - <<'EOF'
+          import os
+          import sys
+
+          max_bytes = 25 * 1024 * 1024
+          oversized = []
+          for root, dirs, files in os.walk("."):
+              if ".git" in dirs:
+                  dirs.remove(".git")
+              for name in files:
+                  path = os.path.join(root, name)
+                  size = os.path.getsize(path)
+                  if size > max_bytes:
+                      oversized.append((path, size / (1024 * 1024)))
+
+          if oversized:
+              print("ERROR: Oversized files detected (> 25 MB):")
+              for path, mb in oversized:
+                  print(f"  - {path} ({mb:.2f} MB)")
+              sys.exit(1)
+          print("OK: No oversized files found.")
+          EOF
+
+      - name: Check for forbidden media/model binaries and leaked key patterns
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          forbidden_exts = {".mp4", ".avi", ".mov", ".mkv", ".pt", ".pth", ".onnx", ".weights"}
+          secret_patterns = [
+              ("Google API Key", re.compile(r"AIza[0-9A-Za-z\-_]{25,}")),
+              ("OpenAI Key", re.compile(r"sk-(?:proj-)?[0-9A-Za-z\-_]{20,}")),
+              ("Hugging Face Token", re.compile(r"hf_[0-9A-Za-z]{20,}")),
+              ("GitHub Token", re.compile(r"gh[pousr]_[0-9A-Za-z]{20,}")),
+              ("Private Key Header", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+          ]
+          text_exts = {
+              ".py", ".ipynb", ".js", ".ts", ".json", ".yml", ".yaml",
+              ".md", ".txt", ".toml", ".cfg", ".ini", ".sh", ".ps1"
+          }
+
+          errors = []
+          for root, dirs, files in os.walk("."):
+              if ".git" in dirs:
+                  dirs.remove(".git")
+              for name in files:
+                  path = os.path.join(root, name)
+                  ext = os.path.splitext(name)[1].lower()
+                  if ext in forbidden_exts:
+                      errors.append(f"Forbidden binary file committed: {path}")
+                      continue
+                  if ext in text_exts:
+                      try:
+                          with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                              content = f.read()
+                          for label, pattern in secret_patterns:
+                              if pattern.search(content):
+                                  errors.append(f"Potential {label} detected in: {path}")
+                      except OSError as exc:
+                          errors.append(f"Could not read {path}: {exc}")
+
+          if errors:
+              print("ERROR: Repository hygiene check failed:")
+              for err in errors:
+                  print(f"  - {err}")
+              sys.exit(1)
+          print("OK: No forbidden binaries or secret patterns found.")
+          EOF
+
+      - name: Compile-check Python files
+        run: |
+          python3 - <<'EOF'
+          import compileall
+          import os
+          import sys
+
+          py_files = []
+          for folder in ("cv", "ml"):
+              if os.path.isdir(folder):
+                  for root, _, files in os.walk(folder):
+                      for f in files:
+                          if f.endswith(".py"):
+                              py_files.append(os.path.join(root, f))
+
+          if not py_files:
+              print("No Python source files in cv/ or ml/ yet (skeleton phase).")
+              sys.exit(0)
+
+          ok = True
+          for folder in ("cv", "ml"):
+              if os.path.isdir(folder):
+                  if not compileall.compile_dir(folder, quiet=1):
+                      ok = False
+          if not ok:
+              sys.exit(1)
+          print(f"OK: Compiled {len(py_files)} Python file(s) without syntax errors.")
+          EOF
+
+      - name: Lint Python files with Ruff (if Python code exists)
+        run: |
+          if find cv ml -name "*.py" 2>/dev/null | grep -q .; then
+            pip install --quiet ruff
+            ruff check cv ml --select E9,F63,F7,F82
+          else
+            echo "No Python source files in cv/ or ml/ yet; skipping ruff."
+          fi
