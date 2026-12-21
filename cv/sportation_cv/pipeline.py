@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import threading
 import time
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
@@ -103,7 +105,29 @@ def _check_cancelled(cancel_event: Optional[threading.Event]) -> None:
         raise AnalysisCancelledError("CV analysis cancelled by caller.")
 
 
-def _load_yolo_model(model_path: Path, device: str) -> Any:
+def _resolve_accelerated_model_path(
+    model_path: Path,
+    device: str,
+    prefer_tensorrt: bool = True,
+) -> Path:
+    """Prefer a sibling TensorRT `.engine` on CUDA when TensorRT is installed."""
+    if (
+        prefer_tensorrt
+        and str(device).startswith("cuda")
+        and model_path.suffix.lower() == ".pt"
+        and importlib.util.find_spec("tensorrt") is not None
+    ):
+        engine_path = model_path.with_suffix(".engine")
+        if engine_path.is_file() and engine_path.stat().st_size > 0:
+            return engine_path
+    return model_path
+
+
+def _load_yolo_model(
+    model_path: Path,
+    device: str,
+    prefer_tensorrt: bool = True,
+) -> Any:
     from ultralytics import YOLO
 
     if not model_path.exists():
@@ -111,6 +135,21 @@ def _load_yolo_model(model_path: Path, device: str) -> Any:
             f"YOLO model file not found: {model_path}. "
             "Place your weights in cv/models/ or set SPORTATION_*_MODEL in .env."
         )
+
+    target = _resolve_accelerated_model_path(model_path, device, prefer_tensorrt=prefer_tensorrt)
+    if target.suffix.lower() in (".engine", ".onnx"):
+        try:
+            return YOLO(str(target), task="detect")
+        except Exception as exc:
+            if target == model_path:
+                raise
+            warnings.warn(
+                f"Failed to load accelerated model '{target.name}' ({exc}); "
+                f"falling back to '{model_path.name}'.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+
     return YOLO(str(model_path)).to(device=device)
 
 
@@ -231,6 +270,7 @@ def run_full_analysis_stream(
                 pitch_detection_model,
                 conf=opts.pitch_conf,
                 n_vertices=len(pitch_config.vertices),
+                imgsz=opts.pitch_imgsz,
             )
             transformer = compute_view_transformer(keypoints, config=pitch_config)
             if transformer is not None:
@@ -417,15 +457,21 @@ def analyze_video(
     resolved_device = resolve_device(device)
 
     _emit_progress(progress_callback, "loading_models", 0, 1, f"Loading models on {resolved_device}...")
-    player_model = _load_yolo_model(models.player_model, resolved_device)
+    player_model = _load_yolo_model(
+        models.player_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
+    )
 
     pitch_model = None
     if opts.homography_transform and models.pitch_model is not None and models.pitch_model.exists():
-        pitch_model = _load_yolo_model(models.pitch_model, resolved_device)
+        pitch_model = _load_yolo_model(
+            models.pitch_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
+        )
 
     ball_model = None
     if opts.ball_detection and models.ball_model is not None and models.ball_model.exists():
-        ball_model = _load_yolo_model(models.ball_model, resolved_device)
+        ball_model = _load_yolo_model(
+            models.ball_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
+        )
 
     video_info = sv.VideoInfo.from_video_path(str(src_path))
     target_video = (out_dir / output_video_name) if opts.save_video else None

@@ -17,6 +17,7 @@ from .config import (
     TEAM_B_ID,
     resolve_device,
 )
+from .export import export_all_models, export_model_to_onnx, export_model_to_tensorrt
 from .models import ModelStatus, check_models, download_model_file
 from .pitch import (
     DEFAULT_PITCH_CONFIG,
@@ -90,6 +91,9 @@ __all__ = [
     "draw_paths_on_pitch",
     "draw_pitch",
     "draw_points_on_pitch",
+    "export_all_models",
+    "export_model_to_onnx",
+    "export_model_to_tensorrt",
     "extract_pitch_keypoints",
     "get_crops",
     "resolve_device",

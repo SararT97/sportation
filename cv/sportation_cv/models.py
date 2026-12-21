@@ -30,10 +30,12 @@ class ModelStatus:
     exists: bool
     size_mb: float = 0.0
     required: bool = True
+    engine_path: Optional[Path] = None
+    engine_exists: bool = False
 
 
 def check_models(model_paths: Optional[ModelPaths] = None) -> List[ModelStatus]:
-    """Check whether expected YOLO weight files exist on disk."""
+    """Check whether expected YOLO weight files (and optional TensorRT engines) exist on disk."""
     paths = model_paths or ModelPaths.from_env()
     entries = [
         ("player", paths.player_model, True),
@@ -49,6 +51,8 @@ def check_models(model_paths: Optional[ModelPaths] = None) -> List[ModelStatus]:
             continue
         exists = path.is_file()
         size_mb = (path.stat().st_size / (1024 * 1024)) if exists else 0.0
+        engine_path = path.with_suffix(".engine")
+        engine_exists = engine_path.is_file() and engine_path.stat().st_size > 0
         statuses.append(
             ModelStatus(
                 role=role,
@@ -56,6 +60,8 @@ def check_models(model_paths: Optional[ModelPaths] = None) -> List[ModelStatus]:
                 exists=exists,
                 size_mb=round(size_mb, 2),
                 required=required,
+                engine_path=engine_path,
+                engine_exists=engine_exists,
             )
         )
     return statuses

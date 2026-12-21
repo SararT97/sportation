@@ -21,7 +21,11 @@ from sportation_cv.pitch import (
     ViewTransformer,
     compute_view_transformer,
 )
-from sportation_cv.pipeline import TRACKING_CSV_COLUMNS, _append_csv_rows
+from sportation_cv.pipeline import (
+    TRACKING_CSV_COLUMNS,
+    _append_csv_rows,
+    _resolve_accelerated_model_path,
+)
 from sportation_cv.team import TeamTracker
 from sportation_cv.tracking import (
     FallbackIOUTracker,
@@ -174,3 +178,32 @@ def test_fallback_iou_tracker_preserves_ids_across_frames() -> None:
         _FakeDets(np.array([[202, 21, 242, 111], [12, 11, 52, 101]], dtype=np.float32))
     )
     assert list(f2.tracker_id) == [2, 1]
+
+
+def test_resolve_accelerated_model_path_and_check_models_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pt_file = tmp_path / "player_detection.pt"
+    eng_file = tmp_path / "player_detection.engine"
+    pt_file.write_bytes(b"pt-bytes")
+    eng_file.write_bytes(b"trt-engine-bytes")
+
+    # CPU never switches to TensorRT .engine
+    assert _resolve_accelerated_model_path(pt_file, "cpu", prefer_tensorrt=True) == pt_file
+
+    # Opt-out flag preserves .pt even on CUDA
+    assert _resolve_accelerated_model_path(pt_file, "cuda", prefer_tensorrt=False) == pt_file
+
+    # When tensorrt is available on CUDA, sibling .engine is preferred
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object() if name == "tensorrt" else None)
+    assert _resolve_accelerated_model_path(pt_file, "cuda", prefer_tensorrt=True) == eng_file
+
+    # When tensorrt is missing, safely stays on .pt
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert _resolve_accelerated_model_path(pt_file, "cuda", prefer_tensorrt=True) == pt_file
+
+    # check_models surfaces engine_exists
+    paths = ModelPaths(player_model=pt_file, pitch_model=None, ball_model=None)
+    statuses = {s.role: s for s in check_models(paths)}
+    assert statuses["player"].exists is True
+    assert statuses["player"].engine_exists is True

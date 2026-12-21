@@ -138,6 +138,11 @@ Eğitilmiş `.pt` dosyaları GitHub'ın 100 MB dosya sınırını aştığı iç
   sportation-cv download-models --models-dir ./cv/models
   ```
 - Ya da kendi eğittiğiniz özel `.pt` model yollarını doğrudan arayüzden veya `.env` dosyasından tanımlayabilirsiniz (bkz. [cv/models/README.md](cv/models/README.md)).
+- **NVIDIA GPU Hızlandırma (Opsiyonel TensorRT FP16):** Yerel `.pt` modellerinizi ekran kartınıza özel TensorRT `.engine` formatına derleyebilirsiniz (CUDA üzerinde otomatik algılanır):
+  ```bash
+  pip install tensorrt onnx onnxslim
+  sportation-cv export-models --models-dir ./cv/models --format engine
+  ```
 
 ---
 

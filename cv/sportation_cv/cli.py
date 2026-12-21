@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from .config import Mode, ModelPaths, PipelineOptions, resolve_device
+from .export import export_all_models
 from .models import DEFAULT_RELEASE_BASE_URL, check_models, download_default_models
 from .pipeline import analyze_video
 
@@ -61,6 +62,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_dl.add_argument("--overwrite", action="store_true", help="Overwrite existing local model files.")
 
+    # --- export-models ---
+    p_exp = sub.add_parser(
+        "export-models",
+        help="Compile local YOLO .pt models to hardware-accelerated TensorRT (.engine) or ONNX.",
+    )
+    p_exp.add_argument(
+        "--models-dir",
+        type=Path,
+        default=Path("cv/models"),
+        help="Folder containing player/pitch/ball .pt weights.",
+    )
+    p_exp.add_argument(
+        "--format",
+        choices=("engine", "onnx"),
+        default="engine",
+        help="Target format: 'engine' (NVIDIA TensorRT FP16) or 'onnx'.",
+    )
+    p_exp.add_argument("--fp32", action="store_true", help="Export in FP32 instead of FP16.")
+    p_exp.add_argument("--overwrite", action="store_true", help="Rebuild existing exported files.")
+    p_exp.add_argument("--keep-onnx", action="store_true", help="Keep intermediate .onnx files after TensorRT build.")
+
     return parser
 
 
@@ -72,11 +94,33 @@ def _cmd_check_models(args: argparse.Namespace) -> int:
     all_required_ok = True
     for st in statuses:
         state = f"OK ({st.size_mb:.1f} MB)" if st.exists else "MISSING"
+        trt_tag = " [TensorRT .engine READY]" if st.engine_exists else ""
         req_tag = "required" if st.required else "optional"
-        print(f"  - [{st.role:6s}] ({req_tag:8s}): {state} -> {st.path}")
+        print(f"  - [{st.role:6s}] ({req_tag:8s}): {state}{trt_tag} -> {st.path}")
         if st.required and not st.exists:
             all_required_ok = False
     return 0 if all_required_ok else 1
+
+
+def _cmd_export_models(args: argparse.Namespace) -> int:
+    try:
+        outputs = export_all_models(
+            models_dir=args.models_dir,
+            fmt=args.format,
+            half=not args.fp32,
+            overwrite=args.overwrite,
+            keep_onnx=args.keep_onnx,
+        )
+        if not outputs:
+            print("No .pt model weights found to export.", file=sys.stderr)
+            return 1
+        for role, out_path in outputs.items():
+            size_mb = out_path.stat().st_size / (1024 * 1024)
+            print(f"Exported [{role}]: {out_path} ({size_mb:.1f} MB)")
+        return 0
+    except Exception as exc:
+        print(f"Model export failed: {exc}", file=sys.stderr)
+        return 1
 
 
 def _cmd_download_models(args: argparse.Namespace) -> int:
@@ -158,6 +202,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _cmd_check_models(args)
     if args.command == "download-models":
         return _cmd_download_models(args)
+    if args.command == "export-models":
+        return _cmd_export_models(args)
     if args.command == "analyze":
         return _cmd_analyze(args)
     parser.error(f"Unknown command: {args.command}")

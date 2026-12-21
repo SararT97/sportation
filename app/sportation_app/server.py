@@ -187,6 +187,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
                     "exists": s.exists,
                     "size_mb": s.size_mb,
                     "required": s.required,
+                    "engine_exists": getattr(s, "engine_exists", False),
                 }
                 for s in check_models(paths)
             ]

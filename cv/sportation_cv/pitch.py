@@ -147,6 +147,7 @@ def extract_pitch_keypoints(
     conf: float = 0.5,
     n_vertices: int = 32,
     class_to_vertex: Optional[np.ndarray] = None,
+    imgsz: int = 640,
 ) -> PitchKeypoints:
     """Extract pitch keypoints from either a YOLO pose/keypoint model OR a 32-class bbox model.
 
@@ -154,7 +155,7 @@ def extract_pitch_keypoints(
     - Keypoint models (`result.keypoints is not None`)
     - Bbox-per-keypoint models (`pitch_tuana_yolov8.pt`, classes 0..31)
     """
-    result = pitch_detection_model(frame, conf=conf, verbose=False)[0]
+    result = pitch_detection_model(frame, imgsz=imgsz, conf=conf, verbose=False)[0]
 
     # Case 1: Native YOLO keypoint model
     if getattr(result, "keypoints", None) is not None and result.keypoints.xy is not None:

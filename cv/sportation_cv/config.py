@@ -100,10 +100,12 @@ class PipelineOptions:
     sample_rate_tracks: int = 1
     display_refresh_frames: int = 10
     player_imgsz: int = 1280
+    pitch_imgsz: int = 640
     ball_imgsz: int = 640
     ball_conf: float = 0.6
     pitch_conf: float = 0.5
     max_ids_per_team: int = 12
+    prefer_tensorrt: bool = True
     team_colors: list[str] = field(default_factory=lambda: list(DEFAULT_COLORS))
 
 

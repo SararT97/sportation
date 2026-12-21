@@ -138,6 +138,11 @@ Trained `.pt` model files exceed GitHub's 100 MB Git limit and are distributed s
   sportation-cv download-models --models-dir ./cv/models
   ```
 - Or use your own custom-trained `.pt` weights directly in the UI or `.env` (see [cv/models/README.md](cv/models/README.md)).
+- **NVIDIA GPU Acceleration (Optional TensorRT FP16):** Compile local `.pt` weights into hardware-specific TensorRT `.engine` files (automatically picked up on CUDA):
+  ```bash
+  pip install tensorrt onnx onnxslim
+  sportation-cv export-models --models-dir ./cv/models --format engine
+  ```
 
 ---
 

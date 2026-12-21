@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from contextlib import nullcontext
 from typing import Any, Generator, Iterable, List, Optional, TypeVar
 
 import cv2
@@ -172,7 +173,12 @@ class TeamClassifier:
 
         pillow_imgs = [sv.cv2_to_pillow(c) for c in crops]
         emb_list: List[np.ndarray] = []
-        with torch.inference_mode():
+        amp_ctx = (
+            torch.amp.autocast("cuda", dtype=torch.float16)
+            if str(self.device).startswith("cuda")
+            else nullcontext()
+        )
+        with torch.inference_mode(), amp_ctx:
             for batch in create_batches(pillow_imgs, self.batch_size):
                 inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
                 outputs = self.features_model(**inputs)
@@ -258,7 +264,12 @@ class JerseyFeatureExtractor:
             for c in crops
         ]
         emb_batches: List[np.ndarray] = []
-        with torch.inference_mode():
+        amp_ctx = (
+            torch.amp.autocast("cuda", dtype=torch.float16)
+            if str(self.device).startswith("cuda")
+            else nullcontext()
+        )
+        with torch.inference_mode(), amp_ctx:
             for batch in create_batches(pillow_imgs, self.batch_size):
                 inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
                 outputs = self.clip(**inputs)
