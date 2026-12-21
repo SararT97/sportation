@@ -97,15 +97,10 @@ flowchart LR
 
 ## Quick Installation
 
-### Option 1 — Windows One-Click Setup (Recommended for Clubs & Analysts)
-1. Download this repository (**Code → Download ZIP** or `git clone https://github.com/SararT97/sportation.git`).
-2. Run **`install.ps1`** in PowerShell:
-   ```powershell
-   .\install.ps1                 # Full install (CV + ML + Match Analyzer UI)
-   .\install.ps1 -LightMode      # Fast CPU-only install (ML + UI + Sample Demo)
-   .\install.ps1 -DesktopWindow  # Adds native desktop window support (pywebview)
-   ```
-3. Double-click **`start_sportation.bat`** — Sportation Match Analyzer opens at `http://127.0.0.1:8000`!
+### Option 1 — Windows Zero-Command Double-Click Setup (Recommended for Clubs & Analysts)
+1. Download this repository (**Code → Download ZIP** and extract, or `git clone https://github.com/SararT97/sportation.git`).
+2. **Double-click `start_sportation.bat`** — on first launch it automatically creates `.venv`, detects your **NVIDIA GPU** (installing CUDA PyTorch automatically), installs `cv/`, `ml/`, and `app/`, downloads the official YOLO model weights (`v0.1.0-models`), and opens Sportation Match Analyzer at `http://127.0.0.1:8000`!
+   - *Optional PowerShell flags:* `.\install.ps1 -LightMode` (fast CPU-only CSV/Demo setup) or `.\install.ps1 -DesktopWindow` (native desktop window).
 
 ### Option 2 — macOS / Linux Setup
 ```bash

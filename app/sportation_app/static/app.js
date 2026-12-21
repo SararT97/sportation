@@ -322,10 +322,21 @@ async function loadModelStatus() {
     $("deviceChip").textContent = (ms.device || "cpu").toUpperCase();
 
     const warn = $("videoModelWarning");
-    if (!ms.all_required_ready) {
-      warn.textContent = "Player YOLO .pt model not found yet — download or specify custom .pt path before running video CV.";
+    if (!ms.cv_available) {
+      warn.textContent =
+        state.lang === "tr"
+          ? "CV video motoru henüz kurulu değil (LightMode). Video analizi için install.ps1 çalıştırıp uygulamayı yeniden başlatın."
+          : "CV video engine is not installed (LightMode). Run install.ps1 / install.sh without LightMode and restart to analyze videos.";
+      warn.style.color = "var(--amber)";
+    } else if (!ms.all_required_ready) {
+      warn.textContent =
+        state.lang === "tr"
+          ? "YOLO modelleri bulunamadı — 'Modeller & Sistem' sekmesinden tek tıkla indirebilir veya özel .pt yolu verebilirsiniz."
+          : "YOLO weights not found yet — download them in 'Models & System' or specify custom .pt paths.";
+      warn.style.color = "var(--amber)";
     } else {
       warn.textContent = `Ready on ${(ms.device || "cpu").toUpperCase()}`;
+      warn.style.color = "var(--teal)";
     }
 
     $("modelsSummary").innerHTML = `

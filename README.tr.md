@@ -97,15 +97,10 @@ flowchart LR
 
 ## Hızlı Kurulum
 
-### Yöntem 1 — Windows Tek Tıkla Kurulum (Takımlar & Analistler İçin Önerilen)
-1. Depoyu indirin (**Code → Download ZIP** veya `git clone https://github.com/SararT97/sportation.git`).
-2. PowerShell'de **`install.ps1`** çalıştırın:
-   ```powershell
-   .\install.ps1                 # Tam kurulum (CV + ML + Match Analyzer Arayüzü)
-   .\install.ps1 -LightMode      # Hızlı CPU kurulumu (ML + Arayüz + Örnek Demo)
-   .\install.ps1 -DesktopWindow  # Yerel masaüstü penceresi desteği ekler (pywebview)
-   ```
-3. **`start_sportation.bat`** dosyasına çift tıklayın — Sportation Match Analyzer `http://127.0.0.1:8000` adresinde otomatik açılır!
+### Yöntem 1 — Windows Komutsuz Çift-Tık Kurulum (Takımlar & Analistler İçin Önerilen)
+1. Depoyu indirin (**Code → Download ZIP** ile klasöre çıkarın veya `git clone https://github.com/SararT97/sportation.git`).
+2. **`start_sportation.bat` dosyasına çift tıklayın** — ilk açılışta otomatik olarak `.venv` kurar, **NVIDIA ekran kartınızı algılayıp** CUDA PyTorch yükler, `cv/` + `ml/` + `app/` modüllerini kurar, resmi YOLO ağırlıklarını (`v0.1.0-models`) otomatik indirir ve Sportation Match Analyzer'ı `http://127.0.0.1:8000` adresinde açar!
+   - *Opsiyonel PowerShell seçenekleri:* `.\install.ps1 -LightMode` (sadece hızlı CPU/CSV/Demo kurulumu) veya `.\install.ps1 -DesktopWindow` (yerel masaüstü penceresi).
 
 ### Yöntem 2 — macOS / Linux Kurulumu
 ```bash

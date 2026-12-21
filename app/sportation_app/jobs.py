@@ -370,11 +370,18 @@ class JobManager:
 
         def _worker() -> None:
             try:
-                from sportation_cv import (
-                    ModelPaths,
-                    PipelineOptions,
-                    analyze_video,
-                )
+                try:
+                    from sportation_cv import (
+                        ModelPaths,
+                        PipelineOptions,
+                        analyze_video,
+                    )
+                except ModuleNotFoundError as imp_err:
+                    raise RuntimeError(
+                        "Computer Vision engine (sportation-cv) is not installed in this environment. "
+                        "Close Sportation, run install.ps1 (Windows) or ./install.sh (macOS/Linux) "
+                        "without LightMode to install CV + GPU PyTorch, then restart start_sportation.bat."
+                    ) from imp_err
 
                 job_dir = self.get_job_dir(job_id)
                 models = ModelPaths.from_env(self.models_dir)

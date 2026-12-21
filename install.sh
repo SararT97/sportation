@@ -6,14 +6,16 @@ cd "$REPO_ROOT"
 
 LIGHT_MODE=0
 DESKTOP_MODE=0
+SKIP_MODELS=0
 for arg in "$@"; do
   case "$arg" in
     --light) LIGHT_MODE=1 ;;
     --desktop) DESKTOP_MODE=1 ;;
+    --skip-models) SKIP_MODELS=1 ;;
   esac
 done
 
-echo "=== Sportation Installer (macOS / Linux) ==="
+echo "=== Sportation Match Analyzer — Automatic Installer (macOS / Linux) ==="
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Error: python3 (3.10+) is required." >&2
@@ -21,17 +23,25 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 if [ ! -d ".venv" ]; then
-  echo "Creating virtual environment at .venv..."
+  echo "[1/4] Creating virtual environment at .venv..."
   python3 -m venv .venv
 fi
 
-.venv/bin/python -m pip install --upgrade pip
-echo "Installing sportation-ml and sportation-app..."
+.venv/bin/python -m pip install --upgrade pip --quiet
+
+echo "[2/4] Installing sportation-ml and sportation-app..."
 .venv/bin/pip install -e ./ml -e ./app
 
 if [ "$LIGHT_MODE" -eq 0 ]; then
-  echo "Installing sportation-cv..."
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
+    echo "[3/4] NVIDIA GPU detected — installing CUDA PyTorch (cu124) + sportation-cv..."
+    .venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+  else
+    echo "[3/4] Installing sportation-cv..."
+  fi
   .venv/bin/pip install -e ./cv
+else
+  echo "[3/4] Light mode enabled: skipping CV & PyTorch."
 fi
 
 if [ "$DESKTOP_MODE" -eq 1 ]; then
@@ -41,7 +51,14 @@ fi
 
 if [ ! -f ".env" ]; then
   cp .env.example .env
-  echo "Created .env from .env.example."
+fi
+
+if [ "$LIGHT_MODE" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ ! -f "cv/models/player_detection.pt" ]; then
+  echo "[4/4] Downloading official YOLO model weights (~165 MB, one-time)..."
+  .venv/bin/python -m sportation_cv download-models --models-dir ./cv/models || \
+    echo "Warning: Model download skipped. You can download them inside the UI under 'Models & System'."
+else
+  echo "[4/4] Models and environment ready."
 fi
 
 echo ""
