@@ -36,16 +36,35 @@ class MLPipelineOptions:
     smoothing_window: int = 5
     possession_distance_threshold_cm: float = 200.0
     pass_distance_threshold_cm: float = 100.0
-    shot_cross_speed_threshold_cm_per_frame: float = 120.0
-    defensive_transition_wait_frames: int = 200
+    # Second-based thresholds (FPS-independent across 25/30/50 fps & any stride)
+    shot_cross_speed_threshold_m_per_s: float = 30.0
+    defensive_transition_wait_seconds: float = 8.0
+    # Legacy frame-based overrides (honored when explicitly set by caller)
+    shot_cross_speed_threshold_cm_per_frame: Optional[float] = None
+    defensive_transition_wait_frames: Optional[int] = None
+    # Optional manual attack direction override (None = auto-detect from GK/backline)
+    team_0_attacks_right: Optional[bool] = None
     heatmap_stride: int = 10
     expansion_factor: float = 1.4
     generate_charts: bool = True
+    generate_interactive_data: bool = True
     team_0_name: str = "Team A"
     team_1_name: str = "Team B"
     team_0_color: str = "#38BDF8"
     team_1_color: str = "#EF4444"
     field_image_path: Optional[Path] = None
+
+    def resolved_shot_speed_cm_per_frame(self) -> float:
+        """Convert m/s shot/cross threshold to cm/frame for the active FPS."""
+        if self.shot_cross_speed_threshold_cm_per_frame is not None:
+            return float(self.shot_cross_speed_threshold_cm_per_frame)
+        return (float(self.shot_cross_speed_threshold_m_per_s) * 100.0) / max(float(self.fps), 1e-6)
+
+    def resolved_transition_wait_frames(self) -> int:
+        """Convert transition wait window (seconds) to frames for the active FPS."""
+        if self.defensive_transition_wait_frames is not None:
+            return max(1, int(self.defensive_transition_wait_frames))
+        return max(1, int(round(float(self.defensive_transition_wait_seconds) * max(float(self.fps), 1e-6))))
 
 
 def resolve_results_dir(custom_dir: Optional[str | Path] = None) -> Path:

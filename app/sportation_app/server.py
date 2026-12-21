@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import importlib.util
 import mimetypes
 import re
 import shutil
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -76,6 +79,100 @@ class AskPayload(BaseModel):
 class ModelDownloadPayload(BaseModel):
     base_url: Optional[str] = None
     overwrite: bool = False
+
+
+class ModelOptimizePayload(BaseModel):
+    fmt: str = "engine"
+    fp32: bool = False
+    overwrite: bool = False
+
+
+class RenameJobPayload(BaseModel):
+    title: str
+
+
+class ReanalyzePayload(BaseModel):
+    title: Optional[str] = None
+    team_0_name: Optional[str] = None
+    team_1_name: Optional[str] = None
+    team_0_color: Optional[str] = None
+    team_1_color: Optional[str] = None
+    team_0_attacks_right: Optional[bool] = None
+    reset_attack_direction: bool = False
+    shot_speed_m_per_s: Optional[float] = None
+    pass_distance_cm: Optional[float] = None
+    possession_distance_cm: Optional[float] = None
+
+
+def _probe_video_metadata(video_path: Path, max_preview_width: int = 960) -> Dict[str, Any]:
+    """Read video resolution/fps/duration and encode frame 0 as base64 JPEG for color picking."""
+    import cv2
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        cap.release()
+        raise ValueError(f"Could not open video: {video_path.name}")
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+    # Grab a frame ~1.5s into the video (often clearer than frame 0 which can be black fade-in)
+    seek_idx = min(max(0, int(fps * 1.5)), max(0, total_frames - 1)) if total_frames > 0 else 0
+    if seek_idx > 0:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, seek_idx)
+    ok, frame = cap.read()
+    if not ok or frame is None:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        ok, frame = cap.read()
+    cap.release()
+
+    frame_b64: Optional[str] = None
+    if ok and frame is not None:
+        fh, fw = frame.shape[:2]
+        if fw > max_preview_width:
+            scale = max_preview_width / float(fw)
+            frame = cv2.resize(frame, (max_preview_width, max(1, int(fh * scale))), interpolation=cv2.INTER_AREA)
+        enc_ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        if enc_ok:
+            frame_b64 = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+
+    duration_sec = round(total_frames / max(fps, 1e-6), 1) if total_frames > 0 else 0.0
+    return {
+        "width": width,
+        "height": height,
+        "fps": round(fps, 2),
+        "total_frames": total_frames,
+        "duration_sec": duration_sec,
+        "frame_data_url": frame_b64,
+    }
+
+
+def _detect_gpu_info() -> Dict[str, Any]:
+    info: Dict[str, Any] = {
+        "cuda_available": False,
+        "gpu_name": None,
+        "vram_gb": None,
+        "tensorrt_installed": importlib.util.find_spec("tensorrt") is not None,
+        "tensorrt_version": None,
+    }
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            props = torch.cuda.get_device_properties(0)
+            info["cuda_available"] = True
+            info["gpu_name"] = props.name
+            info["vram_gb"] = round(props.total_memory / (1024**3), 1)
+    except Exception:
+        pass
+    if info["tensorrt_installed"]:
+        try:
+            import tensorrt as trt
+
+            info["tensorrt_version"] = trt.__version__
+        except Exception:
+            pass
+    return info
 
 
 def _safe_child(base_dir: Path, rel_path: str) -> Path:
@@ -150,6 +247,12 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         "message": "Idle",
         "error": None,
     }
+    model_optimize_state: Dict[str, Any] = {
+        "running": False,
+        "message": "Idle",
+        "error": None,
+        "outputs": {},
+    }
 
     app = FastAPI(
         title="Sportation Match Analyzer",
@@ -202,11 +305,58 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         return {
             "cv_available": cv_available,
             "device": device,
+            "gpu": _detect_gpu_info(),
             "models_dir": str(cfg.models_dir),
             "models": statuses,
             "all_required_ready": any(s["role"] == "player" and s["exists"] for s in statuses),
+            "all_engines_ready": bool(statuses) and all(s.get("engine_exists") for s in statuses if s["exists"]),
             "download": dict(model_download_state),
+            "optimize": dict(model_optimize_state),
         }
+
+    @app.post("/api/models/optimize")
+    def trigger_model_optimize(payload: ModelOptimizePayload) -> Dict[str, Any]:
+        if model_optimize_state["running"]:
+            return {"status": "already_running", "optimize": dict(model_optimize_state)}
+
+        def _opt_worker() -> None:
+            model_optimize_state.update(
+                running=True, message="Compiling TensorRT FP16 engines (2-4 min, one-time)...", error=None, outputs={}
+            )
+            try:
+                from sportation_cv import export_all_models
+
+                outs = export_all_models(
+                    models_dir=cfg.models_dir,
+                    fmt=payload.fmt,
+                    half=not payload.fp32,
+                    overwrite=payload.overwrite,
+                )
+                model_optimize_state.update(
+                    running=False,
+                    message=f"Optimized {len(outs)} model(s) for TensorRT FP16.",
+                    error=None,
+                    outputs={k: str(v) for k, v in outs.items()},
+                )
+            except Exception as exc:
+                model_optimize_state.update(
+                    running=False,
+                    message=f"Optimization failed: {exc}",
+                    error=str(exc),
+                )
+
+        threading.Thread(target=_opt_worker, daemon=True).start()
+        return {"status": "started", "optimize": dict(model_optimize_state)}
+
+    @app.post("/api/video/probe")
+    def probe_local_video(local_video_path: str = Form(...)) -> Dict[str, Any]:
+        resolved = Path(local_video_path.strip())
+        if not resolved.is_file():
+            raise HTTPException(status_code=400, detail=f"Video file not found: {resolved}")
+        try:
+            return _probe_video_metadata(resolved)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/models/download")
     def trigger_model_download(payload: ModelDownloadPayload) -> Dict[str, Any]:
@@ -387,6 +537,9 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         team_1_color: str = Form("#ed8996"),
         device: str = Form("auto"),
         stride: int = Form(1),
+        start_sec: float = Form(0.0),
+        end_sec: Optional[float] = Form(None),
+        match_team_colors: bool = Form(True),
         ball_detection: bool = Form(True),
         homography: bool = Form(True),
         show_radar: bool = Form(True),
@@ -399,6 +552,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
                 status_code=400, detail="Provide either an uploaded video file or a local video path."
             )
 
+        job_id = job_manager.allocate_job_id()
         if local_video_path and local_video_path.strip():
             resolved = Path(local_video_path.strip())
             if not resolved.is_file():
@@ -409,29 +563,148 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             ext = Path(file.filename or "match.mp4").suffix.lower() or ".mp4"
             if ext not in {".mp4", ".avi", ".mov", ".mkv", ".webm"}:
                 raise HTTPException(status_code=400, detail=f"Unsupported video format: {ext}")
-            uploads_dir = cfg.workspace_dir / "uploads"
-            uploads_dir.mkdir(parents=True, exist_ok=True)
-            src_video = uploads_dir / f"upload_{Path(file.filename or 'match.mp4').stem[:40]}{ext}"
+            try:
+                job_manager.check_free_disk_mb(min_mb=300)
+            except RuntimeError as exc:
+                raise HTTPException(status_code=507, detail=str(exc)) from exc
+            job_dir = job_manager.get_job_dir(job_id)
+            job_dir.mkdir(parents=True, exist_ok=True)
+            src_video = job_dir / f"source{ext}"
             with open(src_video, "wb") as out:
                 shutil.copyfileobj(file.file, out)
 
-        job = job_manager.start_video_job(
-            video_path=src_video,
-            title=title,
-            team_0_name=team_0_name,
-            team_1_name=team_1_name,
-            team_0_color=team_0_color,
-            team_1_color=team_1_color,
-            device=device,
-            stride=stride,
-            ball_detection=ball_detection,
-            homography=homography,
-            show_radar=show_radar,
-            player_model=player_model or None,
-            pitch_model=pitch_model or None,
-            ball_model=ball_model or None,
-        )
+        try:
+            job = job_manager.start_video_job(
+                video_path=src_video,
+                title=title,
+                team_0_name=team_0_name,
+                team_1_name=team_1_name,
+                team_0_color=team_0_color,
+                team_1_color=team_1_color,
+                device=device,
+                stride=stride,
+                start_sec=start_sec,
+                end_sec=end_sec,
+                match_team_colors=match_team_colors,
+                ball_detection=ball_detection,
+                homography=homography,
+                show_radar=show_radar,
+                player_model=player_model or None,
+                pitch_model=pitch_model or None,
+                ball_model=ball_model or None,
+                job_id=job_id,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=507, detail=str(exc)) from exc
         return {"job": job}
+
+    @app.patch("/api/jobs/{job_id}")
+    def rename_job(job_id: str, payload: RenameJobPayload) -> Dict[str, Any]:
+        try:
+            return {"job": job_manager.rename_job(job_id, payload.title)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Job not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/jobs/{job_id}/swap-teams")
+    def swap_job_teams(job_id: str) -> Dict[str, Any]:
+        try:
+            job = job_manager.swap_teams(job_id)
+            return {"job": job, "summary": job_manager.get_summary(job_id)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Job not found") from exc
+        except (RuntimeError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/jobs/{job_id}/reanalyze")
+    def reanalyze_job(job_id: str, payload: ReanalyzePayload) -> Dict[str, Any]:
+        try:
+            job = job_manager.reanalyze_job(
+                job_id=job_id,
+                title=payload.title,
+                team_0_name=payload.team_0_name,
+                team_1_name=payload.team_1_name,
+                team_0_color=payload.team_0_color,
+                team_1_color=payload.team_1_color,
+                team_0_attacks_right=payload.team_0_attacks_right,
+                reset_attack_direction=payload.reset_attack_direction,
+                shot_speed_m_per_s=payload.shot_speed_m_per_s,
+                pass_distance_cm=payload.pass_distance_cm,
+                possession_distance_cm=payload.possession_distance_cm,
+                sync=True,
+            )
+            return {"job": job, "summary": job_manager.get_summary(job_id)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Job not found") from exc
+        except (RuntimeError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/jobs/{job_id}/replay")
+    def get_job_replay(job_id: str) -> Dict[str, Any]:
+        data = job_manager.get_replay(job_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Replay data not available for this job.")
+        return data
+
+    @app.get("/api/jobs/{job_id}/timeline")
+    def get_job_timeline(job_id: str) -> Dict[str, Any]:
+        data = job_manager.get_timeline(job_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Timeline data not available for this job.")
+        return data
+
+    @app.get("/api/jobs/{job_id}/events")
+    def get_job_events(
+        job_id: str,
+        type: Optional[str] = None,
+        team: Optional[int] = None,
+        player: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        types = [t for t in type.split(",")] if type else None
+        events = job_manager.get_events(job_id, types=types, team_id=team, player_id=player)
+        if events is None:
+            raise HTTPException(status_code=404, detail="Events not available for this job.")
+        return {"events": events}
+
+    @app.get("/api/jobs/{job_id}/heatmap")
+    def get_job_heatmap(
+        job_id: str,
+        team: Optional[int] = None,
+        player: Optional[int] = None,
+        start: Optional[float] = None,
+        end: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        data = job_manager.get_heatmap(job_id, team_id=team, player_id=player, start_sec=start, end_sec=end)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Tracking data not available for this job.")
+        return data
+
+    @app.get("/api/jobs/{job_id}/players/{team_id}/{player_id}")
+    def get_job_player_profile(job_id: str, team_id: int, player_id: int) -> Dict[str, Any]:
+        data = job_manager.get_player_profile(job_id, team_id=team_id, player_id=player_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Player not found in this match.")
+        return data
+
+    @app.get("/api/jobs/{job_id}/players/{team_id}/{player_id}/thumb.jpg")
+    def serve_player_thumb(job_id: str, team_id: int, player_id: int) -> FileResponse:
+        target = _safe_child(job_manager.get_job_dir(job_id) / "players", f"{int(team_id)}_{int(player_id)}.jpg")
+        return FileResponse(path=target, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/jobs/{job_id}/preview.jpg")
+    def serve_job_preview(job_id: str) -> FileResponse:
+        job_dir = job_manager.get_job_dir(job_id)
+        for name in ("preview.jpg", "poster.jpg"):
+            cand = job_dir / name
+            if cand.is_file():
+                return FileResponse(path=cand, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        raise HTTPException(status_code=404, detail="No preview image yet.")
+
+    @app.get("/api/jobs/{job_id}/poster.jpg")
+    def serve_job_poster(job_id: str) -> FileResponse:
+        target = _safe_child(job_manager.get_job_dir(job_id), "poster.jpg")
+        return FileResponse(path=target, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel_job(job_id: str) -> Dict[str, Any]:
@@ -508,6 +781,13 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     # ------------------------------------------------------------------
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/report/{job_id}", include_in_schema=False)
+    def printable_report(job_id: str) -> Response:
+        report_html = STATIC_DIR / "report.html"
+        if report_html.is_file():
+            return FileResponse(path=report_html, headers={"Cache-Control": "no-store"})
+        raise HTTPException(status_code=404, detail="Report template not found.")
 
     @app.get("/", include_in_schema=False)
     def index() -> Response:

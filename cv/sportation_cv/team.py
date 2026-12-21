@@ -60,6 +60,76 @@ def compute_hsv_histogram(crop: np.ndarray, h_bins: int = 16, s_bins: int = 8) -
     return hist.flatten()
 
 
+def hex_to_bgr(color: str) -> tuple[int, int, int]:
+    """Convert '#RRGGBB' to an OpenCV BGR tuple."""
+    h = color.strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) != 6:
+        raise ValueError(f"Invalid hex color: {color}")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (b, g, r)
+
+
+def bgr_to_hex(bgr: np.ndarray | tuple) -> str:
+    b, g, r = [int(np.clip(round(float(v)), 0, 255)) for v in bgr]
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _bgr_to_lab(bgr: np.ndarray) -> np.ndarray:
+    pixel = np.asarray(bgr, dtype=np.uint8).reshape(1, 1, 3)
+    return cv2.cvtColor(pixel, cv2.COLOR_BGR2LAB).reshape(3).astype(np.float32)
+
+
+def dominant_jersey_color(crop: np.ndarray) -> Optional[np.ndarray]:
+    """Median BGR color of the torso region of a player crop, ignoring grass pixels."""
+    if crop is None or crop.size == 0 or crop.shape[0] < 4 or crop.shape[1] < 4:
+        return None
+    h, w = crop.shape[:2]
+    torso = crop[int(h * 0.12) : max(int(h * 0.55), int(h * 0.12) + 1), int(w * 0.2) : max(int(w * 0.8), int(w * 0.2) + 1)]
+    if torso.size == 0:
+        return None
+    hsv = cv2.cvtColor(torso, cv2.COLOR_BGR2HSV)
+    grass = (hsv[..., 0] >= 35) & (hsv[..., 0] <= 85) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 40)
+    pixels = torso[~grass]
+    if len(pixels) < 8:
+        pixels = torso.reshape(-1, 3)
+    return np.median(pixels.reshape(-1, 3), axis=0).astype(np.float32)
+
+
+def cluster_jersey_colors(crops: List[np.ndarray], labels: np.ndarray) -> List[Optional[np.ndarray]]:
+    """Median jersey BGR color for cluster 0 and cluster 1."""
+    out: List[Optional[np.ndarray]] = []
+    labels = np.asarray(labels).astype(int)
+    for cluster in (0, 1):
+        colors = [
+            c
+            for c in (dominant_jersey_color(crop) for crop, lab in zip(crops, labels) if lab == cluster)
+            if c is not None
+        ]
+        out.append(np.median(np.stack(colors), axis=0) if colors else None)
+    return out
+
+
+def match_clusters_to_colors(
+    cluster_bgr: List[Optional[np.ndarray]],
+    chosen_hex: List[str],
+) -> tuple[bool, float]:
+    """Decide whether cluster labels must be swapped so cluster 0 matches `chosen_hex[0]`.
+
+    Returns `(swap, confidence)` where confidence is in [0, 1].
+    """
+    if len(chosen_hex) < 2 or any(c is None for c in cluster_bgr[:2]):
+        return False, 0.0
+    c0, c1 = (_bgr_to_lab(np.asarray(c)) for c in cluster_bgr[:2])
+    t0, t1 = (_bgr_to_lab(np.array(hex_to_bgr(h))) for h in chosen_hex[:2])
+    keep = float(np.linalg.norm(c0 - t0) + np.linalg.norm(c1 - t1))
+    swap = float(np.linalg.norm(c0 - t1) + np.linalg.norm(c1 - t0))
+    total = keep + swap
+    confidence = abs(keep - swap) / total if total > 1e-6 else 0.0
+    return swap < keep, round(float(confidence), 3)
+
+
 def resolve_goalkeepers_team_id(
     players: Any,
     players_team_id: np.ndarray,
@@ -152,20 +222,29 @@ class TeamClassifier:
         device: str = "cpu",
         batch_size: int = 32,
         clip_model_path: str = DEFAULT_CLIP_MODEL,
+        shared_clip_model: Optional[Any] = None,
+        shared_processor: Optional[Any] = None,
     ) -> None:
         import umap
         from sklearn.cluster import KMeans
-        from transformers import AutoProcessor, CLIPVisionModel
 
         self.device = device
         self.batch_size = batch_size
         self.clip_model_path = clip_model_path
-        self.features_model = CLIPVisionModel.from_pretrained(clip_model_path).to(device)
-        self.features_model.eval()
-        self.processor = AutoProcessor.from_pretrained(clip_model_path)
+        if shared_clip_model is not None and shared_processor is not None:
+            self.features_model = shared_clip_model
+            self.processor = shared_processor
+        else:
+            from transformers import AutoProcessor, CLIPVisionModel
+
+            self.features_model = CLIPVisionModel.from_pretrained(clip_model_path).to(device)
+            self.features_model.eval()
+            self.processor = AutoProcessor.from_pretrained(clip_model_path)
         self.reducer = umap.UMAP(n_components=3, random_state=42)
         self.cluster_model = KMeans(n_clusters=2, n_init="auto", random_state=42)
         self._is_fitted = False
+        self.swap_labels = False
+        self.fit_labels: Optional[np.ndarray] = None
 
     def extract_features(self, crops: List[np.ndarray]) -> np.ndarray:
         import supervision as sv
@@ -191,10 +270,12 @@ class TeamClassifier:
     def fit(self, crops: List[np.ndarray]) -> None:
         if len(crops) < 4:
             self._is_fitted = False
+            self.fit_labels = None
             return
         data = self.extract_features(crops).astype(np.float32)
         projections = self.reducer.fit_transform(data)
         self.cluster_model.fit(projections)
+        self.fit_labels = np.asarray(self.cluster_model.labels_).astype(int)
         self._is_fitted = True
 
     def predict(self, crops: List[np.ndarray]) -> np.ndarray:
@@ -204,7 +285,8 @@ class TeamClassifier:
             return np.zeros(len(crops), dtype=int)
         data = self.extract_features(crops).astype(np.float32)
         projections = self.reducer.transform(data)
-        return self.cluster_model.predict(projections).astype(int)
+        preds = self.cluster_model.predict(projections).astype(int)
+        return (1 - preds) if self.swap_labels else preds
 
 
 class JerseyFeatureExtractor:

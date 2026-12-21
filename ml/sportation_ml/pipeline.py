@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Optional
 import pandas as pd
 
 from .config import MLPipelineOptions
+from .direction import detect_attack_directions
 from .events import (
     analyze_pass_zones,
     compute_ball_speed,
@@ -23,7 +24,14 @@ from .metrics import (
     calculate_possession_percentages,
     calculate_running_distances,
     compute_individual_player_stats,
+    compute_per_minute_distances,
     validate_tracking_dataframe,
+)
+from .tactics import (
+    build_events_payload,
+    build_pass_network_payload,
+    build_replay_payload,
+    compute_timeline_payload,
 )
 from .tracking import run_stabilization_pipeline, smooth_player_data
 from .visualizations import (
@@ -111,11 +119,13 @@ def analyze_match_csv(
         df = smooth_player_data(df, window_size=opts.smoothing_window, output_path=smooth_path)
         data_files["smoothed_data"] = smooth_path
 
-    # 3) Running distances & speeds
-    _emit(progress_callback, "ml_distances", 3, total_steps, "Calculating player & team running distances...")
+    # 3) Attack direction detection & running distances / speed zones / sprints
+    _emit(progress_callback, "ml_distances", 3, total_steps, "Detecting attack directions & running metrics...")
+    directions = detect_attack_directions(df, override_team0_attacks_right=opts.team_0_attacks_right)
     running_csv = data_dir / "running_distances.csv"
-    running_df = calculate_running_distances(df, output_path=running_csv)
+    running_df = calculate_running_distances(df, output_path=running_csv, fps=opts.fps)
     data_files["running_distances"] = running_csv
+    per_min_curves = compute_per_minute_distances(df, fps=opts.fps)
 
     # 4) Ball possession & pass detection
     _emit(progress_callback, "ml_passes", 4, total_steps, "Detecting ball possession & passes...")
@@ -135,12 +145,12 @@ def analyze_match_csv(
     )
     data_files["passes_with_coordinates"] = passes_csv
 
-    zone_counts = analyze_pass_zones(pass_coords_df)
+    zone_counts = analyze_pass_zones(pass_coords_df, directions=directions)
     zones_csv = data_dir / "pass_zones.csv"
     zone_counts.to_csv(zones_csv)
     data_files["pass_zones"] = zones_csv
 
-    # 5) Individual player stats & shots/crosses
+    # 5) Individual player stats & shots/crosses (FPS-aware thresholds)
     _emit(progress_callback, "ml_events", 5, total_steps, "Computing player stats, shots & crosses...")
     player_stats_csv = data_dir / "player_stats.csv"
     player_stats_df = compute_individual_player_stats(
@@ -156,13 +166,36 @@ def analyze_match_csv(
     )
     ball_speed_df = compute_ball_speed(df)
     shots_csv = data_dir / "shots_and_crosses.csv"
+    shot_thresh_cm_per_frame = opts.resolved_shot_speed_cm_per_frame()
     shots_crosses_df = detect_shots_and_crosses(
         full_poss_df,
         ball_speed_df,
-        speed_threshold=opts.shot_cross_speed_threshold_cm_per_frame,
+        speed_threshold=shot_thresh_cm_per_frame,
         output_path=shots_csv,
+        directions=directions,
     )
     data_files["shots_and_crosses"] = shots_csv
+
+    # 5b) Interactive JSON payloads (replay, timeline, events, pass network)
+    timeline_payload: Dict[str, Any] = {"interval_sec": 1, "points": [], "team_averages": {"0": {}, "1": {}}}
+    pass_network_payload: Dict[str, Any] = {"0": {"nodes": [], "edges": []}, "1": {"nodes": [], "edges": []}}
+    if opts.generate_interactive_data:
+        replay_payload = build_replay_payload(df, fps=opts.fps, target_hz=5.0)
+        replay_path = out_dir / "replay.json"
+        replay_path.write_text(json.dumps(replay_payload, separators=(",", ":")), encoding="utf-8")
+        data_files["replay"] = replay_path
+
+        timeline_payload = compute_timeline_payload(df, possession_df, fps=opts.fps, directions=directions)
+        timeline_path = out_dir / "timeline.json"
+        timeline_path.write_text(json.dumps(timeline_payload, separators=(",", ":")), encoding="utf-8")
+        data_files["timeline"] = timeline_path
+
+        events_payload = build_events_payload(pass_coords_df, shots_crosses_df, fps=opts.fps)
+        events_path = out_dir / "events.json"
+        events_path.write_text(json.dumps({"events": events_payload}, separators=(",", ":")), encoding="utf-8")
+        data_files["events"] = events_path
+
+        pass_network_payload = build_pass_network_payload(df, pass_coords_df)
 
     # 6) Tactical Visualizations
     charts: Dict[str, Path] = {}
@@ -189,7 +222,7 @@ def analyze_match_csv(
                 df,
                 possession_df,
                 tid,
-                wait_frames=opts.defensive_transition_wait_frames,
+                wait_frames=opts.resolved_transition_wait_frames(),
                 save_dir=charts_dir,
                 team_name=t_name,
                 team_color=t_col,
@@ -279,6 +312,7 @@ def analyze_match_csv(
             "pass_accuracy_pct": acc,
             "pass_zones": zones_dict,
             "tracked_players": int(len(t_run)),
+            "shape_averages": timeline_payload.get("team_averages", {}).get(str(tid), {}),
         }
 
     shots_count = int((shots_crosses_df["event"] == "shot").sum()) if not shots_crosses_df.empty else 0
@@ -288,6 +322,8 @@ def analyze_match_csv(
     if not player_stats_df.empty:
         for rec in player_stats_df.to_dict("records"):
             cleaned = {k: (None if pd.isna(v) else v) for k, v in rec.items()}
+            p_key = f"{int(cleaned['team_id'])}:{int(cleaned['player_id'])}"
+            cleaned["per_minute_distance"] = per_min_curves.get(p_key, [])
             players_list.append(cleaned)
 
     summary: Dict[str, Any] = {
@@ -295,6 +331,7 @@ def analyze_match_csv(
         "total_frames": total_frames,
         "fps": opts.fps,
         "duration_seconds": duration_sec,
+        "attack_directions": directions,
         "teams": {
             "0": _team_summary(0, opts.team_0_name, opts.team_0_color, t0_poss_pct),
             "1": _team_summary(1, opts.team_1_name, opts.team_1_color, t1_poss_pct),
@@ -307,6 +344,7 @@ def analyze_match_csv(
             "total_shots_and_crosses": int(len(shots_crosses_df)),
         },
         "players": players_list,
+        "pass_network": pass_network_payload,
         "charts": {k: str(p.relative_to(out_dir)).replace("\\", "/") for k, p in charts.items()},
         "data_files": {k: str(p.relative_to(out_dir)).replace("\\", "/") for k, p in data_files.items()},
     }

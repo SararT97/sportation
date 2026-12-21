@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -17,6 +18,9 @@ from sportation_ml import (
     calculate_possession_percentages,
     calculate_running_distances,
     compute_ball_speed,
+    compute_heatmap_grid,
+    compute_team_shape_for_frame,
+    detect_attack_directions,
     detect_passes,
     detect_shots_and_crosses,
     find_nearest_player,
@@ -119,3 +123,63 @@ def test_end_to_end_analyze_match_csv_and_local_qa(tmp_path: Path) -> None:
     assert "Sportation Blue" in ans_poss
     ans_run = answer_match_question_local("Who covered the highest running distance?", summary)
     assert "Top runners" in ans_run
+    # Interactive JSON payloads generated
+    assert (out_dir / "replay.json").is_file()
+    assert (out_dir / "timeline.json").is_file()
+    assert (out_dir / "events.json").is_file()
+    assert "attack_directions" in summary
+    assert "pass_network" in summary
+
+
+def test_attack_direction_detection_and_fps_thresholds() -> None:
+    # Team 0 GK (-2) at x=9800 (right goal), Team 1 GK (-3) at x=600 (left goal) -> Team 0 attacks LEFT
+    rows = [
+        {"frame": f, "team_id": -2, "tracker_id": -2, "position_x": 9800.0, "position_y": 3400.0}
+        for f in range(10)
+    ] + [
+        {"frame": f, "team_id": -3, "tracker_id": -3, "position_x": 600.0, "position_y": 3400.0}
+        for f in range(10)
+    ]
+    dirs = detect_attack_directions(pd.DataFrame(rows))
+    assert dirs["team_0_attacks_right"] is False
+    assert dirs["team_1_attacks_right"] is True
+    assert dirs["method"] == "goalkeepers"
+
+    # Second-based thresholds scale cleanly with FPS
+    o25 = MLPipelineOptions(fps=25.0, shot_cross_speed_threshold_m_per_s=30.0, defensive_transition_wait_seconds=8.0)
+    o50 = MLPipelineOptions(fps=50.0, shot_cross_speed_threshold_m_per_s=30.0, defensive_transition_wait_seconds=8.0)
+    assert o25.resolved_shot_speed_cm_per_frame() == pytest.approx(120.0)
+    assert o50.resolved_shot_speed_cm_per_frame() == pytest.approx(60.0)
+    assert o25.resolved_transition_wait_frames() == 200
+    assert o50.resolved_transition_wait_frames() == 400
+
+
+def test_speed_zones_sprints_team_shape_and_heatmap_grid() -> None:
+    # Player sprinting at 28.8 km/h (= 800 cm/s = 32 cm/frame at 25 fps) for 30 frames (1.2 s)
+    rows = [
+        {
+            "frame": f,
+            "team_id": 0,
+            "tracker_id": 7,
+            "position_x": float(1000 + f * 32),
+            "position_y": 3400.0,
+            "speed": 800.0,
+        }
+        for f in range(30)
+    ]
+    df = pd.DataFrame(rows)
+    rd = calculate_running_distances(df, fps=25.0)
+    assert int(rd.iloc[0]["sprint_count"]) == 1
+    assert rd.iloc[0]["sprint_m"] > 8.0
+
+    # 10m x 20m rectangle => width 20m, depth 10m, hull area 200 m^2
+    pts = np.array([[2000, 1000], [3000, 1000], [3000, 3000], [2000, 3000]], dtype=float)
+    shape = compute_team_shape_for_frame(pts, attacks_right=True)
+    assert shape["width_m"] == pytest.approx(20.0)
+    assert shape["depth_m"] == pytest.approx(10.0)
+    assert shape["compactness_m2"] == pytest.approx(200.0, rel=1e-2)
+    assert shape["defensive_line_m"] == pytest.approx(25.0)
+
+    grid = compute_heatmap_grid(df, fps=25.0, team_id=0, player_id=7)
+    assert grid["samples"] == 30
+    assert len(grid["cells"]) > 0

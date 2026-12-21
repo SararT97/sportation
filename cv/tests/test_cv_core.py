@@ -24,9 +24,14 @@ from sportation_cv.pitch import (
 from sportation_cv.pipeline import (
     TRACKING_CSV_COLUMNS,
     _append_csv_rows,
+    _compute_frame_window,
     _resolve_accelerated_model_path,
 )
-from sportation_cv.team import TeamTracker
+from sportation_cv.team import (
+    TeamTracker,
+    cluster_jersey_colors,
+    match_clusters_to_colors,
+)
 from sportation_cv.tracking import (
     FallbackIOUTracker,
     PlayerDataExtractor,
@@ -207,3 +212,53 @@ def test_resolve_accelerated_model_path_and_check_models_engine(
     statuses = {s.role: s for s in check_models(paths)}
     assert statuses["player"].exists is True
     assert statuses["player"].engine_exists is True
+
+
+def test_stride_effective_fps_preserves_speed_accuracy() -> None:
+    # 1 px == 10 cm homography; player moves 10 px (=100 cm = 1.0 m) per 1.0 second
+    src = np.array([[0, 0], [100, 0], [100, 100], [0, 100]], dtype=np.float32)
+    vt = ViewTransformer(src, src * 10.0)
+
+    # stride=1 at 30 fps: 30 processed frames = 1.0 s
+    est1 = PlayerSpeedEstimator(frame_rate=30.0 / 1, transformer=vt)
+    est1.update((0, 1), (0.0, 0.0), 0)
+    est1.update((0, 1), (10.0, 0.0), 30)
+
+    # stride=3 at 30 fps -> effective 10 fps: 10 processed frames = 1.0 s
+    est3 = PlayerSpeedEstimator(frame_rate=30.0 / 3, transformer=vt)
+    est3.update((0, 1), (0.0, 0.0), 0)
+    est3.update((0, 1), (10.0, 0.0), 10)
+
+    spd1, dist1 = est1.get_speed_distance((0, 1))
+    spd3, dist3 = est3.get_speed_distance((0, 1))
+    assert spd1 == pytest.approx(100.0, rel=1e-3)
+    assert spd3 == pytest.approx(spd1, rel=1e-3)
+    assert dist3 == pytest.approx(dist1, rel=1e-3)
+
+
+def test_team_cluster_jersey_color_matching_swaps_when_inverted() -> None:
+    # Synthetic BGR crops: cluster 0 = bright red jerseys, cluster 1 = sky blue jerseys
+    red_crop = np.full((60, 40, 3), (20, 20, 220), dtype=np.uint8)
+    blue_crop = np.full((60, 40, 3), (225, 175, 105), dtype=np.uint8)
+    crops = [red_crop, red_crop, blue_crop, blue_crop]
+    labels = np.array([0, 0, 1, 1], dtype=int)
+
+    cluster_bgr = cluster_jersey_colors(crops, labels)
+    # User chose Team 0 = sky blue (#6CABDD), Team 1 = red (#DC1414) -> must swap!
+    swap, conf = match_clusters_to_colors(cluster_bgr, ["#6CABDD", "#DC1414"])
+    assert swap is True
+    assert conf > 0.3
+
+    # When Team 0 = red, Team 1 = sky blue -> no swap
+    swap_ok, conf_ok = match_clusters_to_colors(cluster_bgr, ["#DC1414", "#6CABDD"])
+    assert swap_ok is False
+    assert conf_ok > 0.3
+
+
+def test_compute_frame_window_handles_start_end_and_stride() -> None:
+    start_f, end_f, expected = _compute_frame_window(
+        total_frames=3000, source_fps=30.0, stride=3, start_sec=10.0, end_sec=20.0
+    )
+    assert start_f == 300
+    assert end_f == 600
+    assert expected == 100

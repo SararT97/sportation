@@ -1,4 +1,4 @@
-/* Sportation Match Analyzer Frontend — Connects directly to local FastAPI CV + ML backend */
+/* Sportation Match Analyzer Frontend v0.2 — Interactive Browser Analytics */
 
 const I18N = {
   en: {
@@ -6,25 +6,36 @@ const I18N = {
     nav_dashboard: "Match Dashboard",
     nav_club: "Club & Squad Studio",
     nav_models: "Models & System",
-    recent_matches: "Recent Matches",
+    recent_matches: "Match Library",
     no_matches: "No analyzed matches yet.",
     quick_demo: "Run 1-Click Sample Demo",
     analyze_title: "Analyze a Match",
-    analyze_sub: "Upload match footage for end-to-end CV + ML tracking, upload a tracking CSV, or launch a synthetic sample match.",
+    analyze_sub: "Upload match footage for end-to-end CV + ML tracking, pick jersey colors directly from the video frame, or upload a tracking CSV.",
     tab_video: "Match Video (CV → ML)",
     tab_csv: "Tracking CSV (ML Fast Mode)",
+    wiz_step1: "Select Match Video",
+    wiz_step2: "Teams & Jersey Color Matching",
+    wiz_step3: "Quality Preset & Options",
+    probe_btn: "Preview Frame",
+    eyedropper_hint: "Select Team A or Team B below, then click directly on a player's jersey to extract their color:",
+    opt_match_colors: "Auto-match detected teams to selected jersey colors (prevents swapped teams)",
+    preset_fast: "Fast",
+    preset_balanced: "Balanced",
+    preset_best: "Best Quality",
+    start_sec_label: "Start Time (sec)",
+    end_sec_label: "End Time (sec, blank = full)",
     match_title: "Match Title",
     compute_device: "Compute Device",
     team_a_label: "Team A (Home)",
     team_b_label: "Team B (Away)",
     drop_video: "Drop match video (.mp4) here or click to browse",
     drop_video_hint: "Videos stay 100% on your local machine — nothing is uploaded to external servers.",
-    local_video_path: "Or enter a local disk path (ideal for 2–6 GB full matches)",
+    local_video_path: "Or enter a local disk path (ideal for 2–6 GB matches)",
     opt_ball: "Ball Tracking",
     opt_homography: "2D Pitch Homography",
     opt_radar: "2D Tactical Radar Overlay",
-    opt_stride: "Frame Stride:",
-    custom_models_title: "Custom YOLO Model Weights (Optional)",
+    opt_stride: "Custom Frame Stride (1–10)",
+    custom_models_title: "Advanced Settings & Custom YOLO Models (Optional)",
     start_video_btn: "Start Video Analysis (CV + ML)",
     drop_csv: "Drop tracking CSV file here or click to browse",
     opt_stabilize: "Run Post-Hoc ID Stabilization",
@@ -32,21 +43,33 @@ const I18N = {
     no_match_selected: "No Match Selected",
     no_match_selected_sub: "Select a match from the left sidebar, upload a video/CSV, or run the 1-click sample demo.",
     delete_match: "Delete",
+    swap_teams: "⇄ Swap Teams",
+    flip_dir: "⇆ Flip Direction",
+    reanalyze_btn: "⚙ Edit & Re-run ML",
+    reanalyze_title: "Adjust Team Info or Thresholds (Re-runs ML in seconds — CV is NOT repeated)",
+    print_report: "🖨 PDF Report",
     kpi_possession: "Ball Possession",
     kpi_distance: "Total Running Distance",
     kpi_passes: "Passes & Accuracy",
     kpi_events: "Shots & Crosses",
-    dtab_charts: "Heatmaps & Tactical Charts",
-    dtab_players: "Player Stats & Squad Mapping",
-    dtab_video: "Video & Markers",
-    dtab_qa: "Tactical Assistant (Q&A)",
-    mapping_hint: "Assign detected Tracker IDs to real players from your Club & Squad Studio.",
+    dtab_overview: "Overview",
+    dtab_replay: "2D Tactical Replay",
+    dtab_players: "Players & Squad",
+    dtab_charts: "Heatmaps & Charts",
+    dtab_events: "Events Timeline",
+    dtab_video: "Video & Notes",
+    dtab_qa: "Assistant",
+    ov_poss_title: "Possession Momentum Timeline",
+    click_to_jump: "Click chart to jump to timestamp",
+    ov_shape_title: "Team Tactical Shape Averages",
+    ov_featured: "Top Performers (Click for Profile)",
+    mapping_hint: "Click any row for full player profile; select 2 players to compare on a radar chart.",
     markers_title: "Tactical Video Markers",
     add_marker_btn: "+ Add Marker at Current Time",
     qa_title: "Tactical Match Assistant",
-    qa_sub: "Answers strictly from measured match metrics (works offline locally; automatically uses Gemini or OpenAI when API keys are set in .env).",
+    qa_sub: "Answers strictly from measured match metrics (works offline; uses Gemini/OpenAI when keys are set in .env).",
     club_title: "Club & Squad Personalization Studio",
-    club_sub: "Customize your club name, logo, kit colors, teams, and player rosters. Everything is stored privately on your computer.",
+    club_sub: "Customize your club name, logo, kit colors, teams, and player rosters. Stored privately on your computer.",
     club_branding: "Club Branding & Logo",
     upload_logo: "Upload Club Logo",
     remove_logo: "Remove Logo",
@@ -54,21 +77,33 @@ const I18N = {
     save_branding: "Save Club Branding",
     teams_roster: "Teams & Squad Rosters",
     models_title: "Models & System Diagnostics",
-    models_sub: "Check GPU availability, verify YOLO .pt model weights, or download official release weights.",
+    models_sub: "Check GPU & TensorRT status, verify YOLO weights, download official models, or compile TensorRT FP16 engines (~3x faster).",
     download_models_btn: "Download Official Models",
+    optimize_models_btn: "⚡ Optimize for NVIDIA GPU (TensorRT)",
   },
   tr: {
     nav_analyze: "Yeni Maç Analizi",
     nav_dashboard: "Maç Paneli",
     nav_club: "Kulüp & Kadro Stüdyosu",
     nav_models: "Modeller & Sistem",
-    recent_matches: "Son Maçlar",
+    recent_matches: "Maç Kütüphanesi",
     no_matches: "Henüz analiz edilmiş maç yok.",
     quick_demo: "Tek Tıkla Örnek Maç Demosu",
     analyze_title: "Maç Analizi Başlat",
-    analyze_sub: "Uçtan uca CV + ML analizi için maç videosu yükleyin, takip CSV'si analiz edin veya sentetik örnek maç çalıştırın.",
+    analyze_sub: "Maç videosu yükleyin, video karesine tıklayarak forma rengini seçin veya takip CSV'si ile hızlı analiz yapın.",
     tab_video: "Maç Videosu (CV → ML)",
     tab_csv: "Takip CSV (Hızlı ML Modu)",
+    wiz_step1: "Maç Videosu Seç",
+    wiz_step2: "Takımlar & Forma Rengi Eşleme",
+    wiz_step3: "Kalite Ön Ayarı & Seçenekler",
+    probe_btn: "Kareyi Önizle",
+    eyedropper_hint: "Aşağıdan Takım A veya B'yi seçip karedeki oyuncunun formasına tıklayın:",
+    opt_match_colors: "Tespit edilen takımları seçilen forma renkleriyle otomatik eşle (ters takım hatasını önler)",
+    preset_fast: "Hızlı",
+    preset_balanced: "Dengeli",
+    preset_best: "En Kaliteli",
+    start_sec_label: "Başlangıç (sn)",
+    end_sec_label: "Bitiş (sn, boş = tamamı)",
     match_title: "Maç Başlığı",
     compute_device: "Hesaplama Cihazı",
     team_a_label: "Takım A (Ev Sahibi)",
@@ -79,8 +114,8 @@ const I18N = {
     opt_ball: "Top Takibi",
     opt_homography: "2B Saha Homografisi",
     opt_radar: "2B Taktiksel Radar",
-    opt_stride: "Kare Atlama (Stride):",
-    custom_models_title: "Özel YOLO Model Ağırlıkları (Opsiyonel)",
+    opt_stride: "Özel Kare Atlama (1–10)",
+    custom_models_title: "Gelişmiş Ayarlar & Özel YOLO Modelleri (Opsiyonel)",
     start_video_btn: "Video Analizini Başlat (CV + ML)",
     drop_csv: "Takip CSV dosyasını buraya sürükleyin veya seçin",
     opt_stabilize: "ID Stabilizasyonu Çalıştır",
@@ -88,21 +123,33 @@ const I18N = {
     no_match_selected: "Maç Seçilmedi",
     no_match_selected_sub: "Sol listeden bir maç seçin, video/CSV yükleyin veya tek tıkla örnek demoyu çalıştırın.",
     delete_match: "Sil",
+    swap_teams: "⇄ Takımları Değiştir",
+    flip_dir: "⇆ Hücum Yönünü Çevir",
+    reanalyze_btn: "⚙ Düzenle & ML Yenile",
+    reanalyze_title: "Takım Adı/Rengi veya Eşikleri Değiştir (CV tekrar çalışmaz, saniyeler sürer)",
+    print_report: "🖨 PDF Rapor",
     kpi_possession: "Topa Sahip Olma",
     kpi_distance: "Toplam Koşu Mesafesi",
     kpi_passes: "Paslar & İsabet",
     kpi_events: "Şutlar & Ortalar",
+    dtab_overview: "Özet",
+    dtab_replay: "2B Taktik Replay",
+    dtab_players: "Oyuncular & Kadro",
     dtab_charts: "Isı Haritaları & Grafikler",
-    dtab_players: "Oyuncu İstatistikleri & Kadro Eşleştirme",
-    dtab_video: "Video & İşaretçiler",
-    dtab_qa: "Taktiksel Asistan (Soru-Cevap)",
-    mapping_hint: "CV'nin bulduğu Tracker ID'leri Kulüp Stüdyosu'ndaki gerçek oyuncularınızla eşleştirin.",
+    dtab_events: "Olay Zaman Çizelgesi",
+    dtab_video: "Video & Notlar",
+    dtab_qa: "Asistan",
+    ov_poss_title: "Topa Sahip Olma Zaman Çizelgesi",
+    click_to_jump: "O ana atlamak için grafiğe tıklayın",
+    ov_shape_title: "Takım Taktik Şekil Ortalamaları",
+    ov_featured: "Öne Çıkan Oyuncular (Profil için tıkla)",
+    mapping_hint: "Oyuncu profili için satıra tıklayın; radar karşılaştırması için 2 oyuncu seçin.",
     markers_title: "Taktiksel Video İşaretçileri",
     add_marker_btn: "+ Şu Anki Süreye İşaretçi Ekle",
     qa_title: "Taktiksel Maç Asistanı",
-    qa_sub: "Yalnızca ölçülen gerçek maç metriklerinden yanıtlar (çevrimdışı yerel çalışır; .env içinde Gemini/OpenAI anahtarı varsa LLM kullanır).",
+    qa_sub: "Yalnızca ölçülen gerçek maç metriklerinden yanıtlar (çevrimdışı çalışır; .env'de anahtar varsa Gemini/OpenAI kullanır).",
     club_title: "Kulüp & Kadro Kişiselleştirme Stüdyosu",
-    club_sub: "Kulüp adınızı, logonuzu, forma renklerinizi, takımlarınızı ve oyuncu kadronuzu tanımlayın. Tüm veriler bilgisayarınızda gizli saklanır.",
+    club_sub: "Kulüp adınızı, logonuzu, forma renklerinizi, takımlarınızı ve kadronuzu tanımlayın.",
     club_branding: "Kulüp Kimliği & Logo",
     upload_logo: "Kulüp Logosu Yükle",
     remove_logo: "Logoyu Kaldır",
@@ -110,8 +157,9 @@ const I18N = {
     save_branding: "Kulüp Kimliğini Kaydet",
     teams_roster: "Takımlar & Oyuncu Kadroları",
     models_title: "Modeller & Sistem Durumu",
-    models_sub: "GPU durumunu kontrol edin, YOLO .pt ağırlıklarını doğrulayın veya resmi sürüm ağırlıklarını indirin.",
+    models_sub: "GPU & TensorRT durumunu kontrol edin, modelleri indirin veya NVIDIA kartınız için TensorRT FP16 derleyin.",
     download_models_btn: "Resmi Modelleri İndir",
+    optimize_models_btn: "⚡ NVIDIA GPU için Optimize Et (TensorRT)",
   },
 };
 
@@ -123,7 +171,7 @@ const CHART_TITLES = {
   passing_network_team_1: "Team B — Passing Network",
   passes_team_0: "Team A — Pass Map",
   passes_team_1: "Team B — Pass Map",
-  average_positions: "Average Player Positions (Both Teams)",
+  average_positions: "Average Player Positions",
   running_distances: "Running Distance per Player",
   running_distance_by_team: "Team Running Distance Share",
   pass_zone_distribution: "Successful Passes by Pitch Third",
@@ -140,14 +188,38 @@ const state = {
   clubProfile: null,
   selectedStudioTeamId: null,
   jobs: [],
+  jobFilter: "all",
+  jobSearch: "",
   activeJobId: null,
   activeJob: null,
   activeSummary: null,
+  activeReplay: null,
+  activeTimeline: null,
+  activeEvents: [],
+  activeDashTab: "overview",
   pollTimer: null,
   modelStatus: null,
+  pickingTeam: null, // 0 or 1 for eyedropper
+  compareKeys: new Set(),
+  replayEngine: null,
+  loadedInteractiveJobId: null,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function fmtSec(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function fmtEta(sec) {
+  if (sec == null || !Number.isFinite(sec)) return "";
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return m > 0 ? `~${m}m ${rem}s` : `~${rem}s`;
+}
 
 function showToast(msg) {
   const el = $("toast");
@@ -182,12 +254,72 @@ function applyLanguage(lang) {
   $("langTrBtn").classList.toggle("active", lang === "tr");
 }
 
-function switchView(viewName) {
+// =========================================================================
+// Hash Routing (#/analyze, #/match/<id>/<tab>, #/club, #/models)
+// =========================================================================
+function setRouteHash(hash) {
+  if (window.location.hash !== hash) {
+    history.replaceState(null, "", hash);
+  }
+}
+
+function switchView(viewName, updateHash = true) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
   $(`view-${viewName}`).classList.add("active");
   const btn = document.querySelector(`.nav-btn[data-view="${viewName}"]`);
   if (btn) btn.classList.add("active");
+  if (updateHash) {
+    if (viewName === "dashboard" && state.activeJobId) {
+      setRouteHash(`#/match/${state.activeJobId}/${state.activeDashTab}`);
+    } else {
+      setRouteHash(`#/${viewName}`);
+    }
+  }
+}
+
+function switchDashTab(tabName, updateHash = true) {
+  state.activeDashTab = tabName;
+  document.querySelectorAll("[data-dash-tab]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.dashTab === tabName);
+  });
+  document.querySelectorAll(".dash-pane").forEach((p) => {
+    p.classList.toggle("active", p.id === `pane-${tabName}`);
+  });
+  if (updateHash && state.activeJobId) {
+    setRouteHash(`#/match/${state.activeJobId}/${tabName}`);
+  }
+  // Trigger chart resize / lazy renders when tab becomes visible
+  setTimeout(() => {
+    window.dispatchEvent(new Event("resize"));
+    if (tabName === "charts" && state.activeSummary) {
+      renderChartsTabInteractive();
+    } else if (tabName === "overview" && state.activeSummary) {
+      renderOverviewCharts();
+    } else if (tabName === "replay" && state.replayEngine) {
+      state.replayEngine.render();
+    }
+  }, 30);
+}
+
+async function applyHashRoute() {
+  const h = (window.location.hash || "").replace(/^#\/?/, "");
+  if (!h || h === "analyze") {
+    switchView("analyze", false);
+    return;
+  }
+  if (h === "club" || h === "models") {
+    switchView(h, false);
+    if (h === "models") loadModelStatus();
+    return;
+  }
+  const m = h.match(/^match\/([^/]+)(?:\/([^/]+))?$/);
+  if (m) {
+    const [, jid, tab] = m;
+    if (tab && $(`pane-${tab}`)) state.activeDashTab = tab;
+    await selectJob(jid, false);
+    switchDashTab(state.activeDashTab, false);
+  }
 }
 
 // =========================================================================
@@ -205,11 +337,9 @@ function renderClubBranding() {
   if (!p) return;
   document.documentElement.style.setProperty("--club-primary", p.primary_color || "#528dff");
   document.documentElement.style.setProperty("--club-secondary", p.secondary_color || "#51d9c1");
-
   $("brandClubName").textContent = p.club_name || "Sportation Club";
   $("brandLogoFallback").textContent = p.short_name || "SPT";
   $("studioLogoFallback").textContent = p.short_name || "SPT";
-
   $("clubNameInput").value = p.club_name || "";
   $("clubShortInput").value = p.short_name || "";
   $("clubPrimaryColor").value = p.primary_color || "#528dff";
@@ -226,6 +356,11 @@ function renderClubBranding() {
   $("studioLogoFallback").classList.add("hidden");
 }
 
+function syncSwatches() {
+  if ($("swatch0")) $("swatch0").style.background = $("videoTeam0Color").value;
+  if ($("swatch1")) $("swatch1").style.background = $("videoTeam1Color").value;
+}
+
 function renderTeamSelectors() {
   const teams = state.clubProfile?.teams || [];
   const pairs = [
@@ -234,7 +369,6 @@ function renderTeamSelectors() {
     ["csvTeam0Select", "csvTeam0Name", "csvTeam0Color", 0],
     ["csvTeam1Select", "csvTeam1Name", "csvTeam1Color", 1],
   ];
-
   pairs.forEach(([selId, nameId, colId, defaultIdx]) => {
     const sel = $(selId);
     sel.innerHTML = `<option value="">-- Custom --</option>`;
@@ -254,20 +388,20 @@ function renderTeamSelectors() {
       if (chosen) {
         $(nameId).value = chosen.name;
         $(colId).value = chosen.color || "#528dff";
+        syncSwatches();
       }
     };
   });
+  syncSwatches();
 }
 
 function renderClubStudio() {
   const teams = state.clubProfile?.teams || [];
   const pills = $("studioTeamPills");
   pills.innerHTML = "";
-
   if (teams.length && !teams.some((t) => t.id === state.selectedStudioTeamId)) {
     state.selectedStudioTeamId = teams[0].id;
   }
-
   teams.forEach((t) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -279,7 +413,6 @@ function renderClubStudio() {
     };
     pills.appendChild(btn);
   });
-
   const activeTeam = teams.find((t) => t.id === state.selectedStudioTeamId);
   const panel = $("selectedTeamPanel");
   if (!activeTeam) {
@@ -289,11 +422,10 @@ function renderClubStudio() {
   panel.classList.remove("hidden");
   $("selectedTeamTitle").textContent = activeTeam.name;
   $("selectedTeamCount").textContent = `${(activeTeam.players || []).length} players`;
-
   const list = $("rosterList");
   list.innerHTML = "";
   if (!(activeTeam.players || []).length) {
-    list.innerHTML = `<div class="empty-hint">No players in this squad yet. Add players above to map them in match reports.</div>`;
+    list.innerHTML = `<div class="empty-hint">No players in this squad yet. Add players above.</div>`;
     return;
   }
   activeTeam.players.forEach((pl) => {
@@ -313,45 +445,97 @@ function renderClubStudio() {
 }
 
 // =========================================================================
-// Models & System
+// Video Frame Eyedropper (Step 1 -> Step 2)
+// =========================================================================
+function drawPickerImage(imgOrVideo, width, height, metaText) {
+  const canvas = $("videoFramePickerCanvas");
+  const maxW = 860;
+  const scale = width > maxW ? maxW / width : 1;
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(imgOrVideo, 0, 0, canvas.width, canvas.height);
+  $("eyedropperBox").classList.remove("hidden");
+  if (metaText) {
+    $("videoProbeMeta").textContent = metaText;
+    $("videoProbeMeta").classList.remove("hidden");
+  }
+  syncSwatches();
+}
+
+function previewBrowserVideoFile(file) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true;
+  v.preload = "metadata";
+  v.src = url;
+  v.onloadedmetadata = () => {
+    const dur = Number.isFinite(v.duration) ? v.duration : 0;
+    v.currentTime = Math.min(1.5, Math.max(0, dur * 0.1));
+  };
+  v.onseeked = () => {
+    const dur = Number.isFinite(v.duration) ? `${v.duration.toFixed(1)}s` : "";
+    drawPickerImage(v, v.videoWidth || 640, v.videoHeight || 360, `Video: ${v.videoWidth}×${v.videoHeight} • ${dur}`);
+    URL.revokeObjectURL(url);
+  };
+}
+
+// =========================================================================
+// Models & System Diagnostics (with TensorRT Optimizer)
 // =========================================================================
 async function loadModelStatus() {
   try {
     state.modelStatus = await api("/api/models/status");
     const ms = state.modelStatus;
-    $("deviceChip").textContent = (ms.device || "cpu").toUpperCase();
+    const gpu = ms.gpu || {};
+    $("deviceChip").textContent = gpu.cuda_available
+      ? ms.all_engines_ready
+        ? "CUDA • TRT"
+        : "CUDA"
+      : (ms.device || "cpu").toUpperCase();
 
     const warn = $("videoModelWarning");
     if (!ms.cv_available) {
       warn.textContent =
         state.lang === "tr"
-          ? "CV video motoru henüz kurulu değil (LightMode). Video analizi için install.ps1 çalıştırıp uygulamayı yeniden başlatın."
-          : "CV video engine is not installed (LightMode). Run install.ps1 / install.sh without LightMode and restart to analyze videos.";
+          ? "CV video motoru kurulu değil (LightMode)."
+          : "CV video engine is not installed (LightMode).";
       warn.style.color = "var(--amber)";
     } else if (!ms.all_required_ready) {
       warn.textContent =
         state.lang === "tr"
-          ? "YOLO modelleri bulunamadı — 'Modeller & Sistem' sekmesinden tek tıkla indirebilir veya özel .pt yolu verebilirsiniz."
-          : "YOLO weights not found yet — download them in 'Models & System' or specify custom .pt paths.";
+          ? "YOLO modelleri bulunamadı — 'Modeller & Sistem' sekmesinden indirin."
+          : "YOLO weights missing — download in 'Models & System'.";
       warn.style.color = "var(--amber)";
     } else {
-      warn.textContent = `Ready on ${(ms.device || "cpu").toUpperCase()}`;
+      const trtTag = ms.all_engines_ready ? " + TensorRT FP16" : "";
+      warn.textContent = `Ready on ${gpu.gpu_name || (ms.device || "cpu").toUpperCase()}${trtTag}`;
       warn.style.color = "var(--teal)";
     }
 
+    const gpuLine = gpu.cuda_available
+      ? `${gpu.gpu_name} (${gpu.vram_gb} GB VRAM) ${gpu.tensorrt_installed ? `• TensorRT ${gpu.tensorrt_version}` : ""}`
+      : "CPU mode";
     $("modelsSummary").innerHTML = `
-      <strong>Compute Device:</strong> ${(ms.device || "cpu").toUpperCase()} &nbsp;|&nbsp;
+      <strong>GPU / Compute:</strong> ${gpuLine} &nbsp;|&nbsp;
       <strong>Models Folder:</strong> <code>${ms.models_dir}</code>
     `;
+
+    // Show TensorRT optimize button when NVIDIA GPU + TensorRT + .pt weights present
+    const optBtn = $("optimizeModelsBtn");
+    const canOptimize = Boolean(gpu.cuda_available && gpu.tensorrt_installed && ms.all_required_ready);
+    optBtn.classList.toggle("hidden", !canOptimize);
+    optBtn.disabled = Boolean(ms.optimize?.running);
 
     const grid = $("modelsGrid");
     grid.innerHTML = "";
     (ms.models || []).forEach((m) => {
       const box = document.createElement("div");
       box.className = "model-box";
+      const trtBadge = m.engine_exists ? ` <span class="meta-chip" style="color:var(--teal)">TRT FP16</span>` : "";
       box.innerHTML = `
-        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-          <strong style="text-transform:uppercase">${m.role}</strong>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="text-transform:uppercase">${m.role}${trtBadge}</strong>
           <span class="${m.exists ? "model-ok" : "model-missing"}">${m.exists ? `OK (${m.size_mb} MB)` : "MISSING"}</span>
         </div>
         <div class="hint-text" style="word-break:break-all">${m.path}</div>
@@ -364,6 +548,19 @@ async function loadModelStatus() {
       setTimeout(loadModelStatus, 1500);
     } else if (ms.download?.error) {
       $("modelDownloadStatus").textContent = `Download error: ${ms.download.error}`;
+    } else {
+      $("modelDownloadStatus").textContent = "";
+    }
+
+    if (ms.optimize?.running) {
+      $("modelOptimizeStatus").textContent = ms.optimize.message;
+      setTimeout(loadModelStatus, 2500);
+    } else if (ms.optimize?.error) {
+      $("modelOptimizeStatus").textContent = `Optimization error: ${ms.optimize.error}`;
+    } else if (ms.optimize?.message && ms.optimize.message !== "Idle") {
+      $("modelOptimizeStatus").textContent = ms.optimize.message;
+    } else {
+      $("modelOptimizeStatus").textContent = "";
     }
   } catch (err) {
     console.error(err);
@@ -371,7 +568,7 @@ async function loadModelStatus() {
 }
 
 // =========================================================================
-// Jobs & Match Dashboard
+// Match Library Sidebar
 // =========================================================================
 async function loadJobs() {
   const data = await api("/api/jobs");
@@ -381,20 +578,40 @@ async function loadJobs() {
 
 function renderJobsSidebar() {
   const list = $("jobsList");
-  if (!state.jobs.length) {
+  const q = state.jobSearch.trim().toLowerCase();
+  const filtered = state.jobs.filter((j) => {
+    if (state.jobFilter === "completed" && j.status !== "completed") return false;
+    if (state.jobFilter === "running" && !["running", "queued"].includes(j.status)) return false;
+    if (q && !`${j.title} ${j.team_0_name} ${j.team_1_name}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
     list.innerHTML = `<div class="empty-hint">${(I18N[state.lang] || I18N.en).no_matches}</div>`;
     return;
   }
   list.innerHTML = "";
-  state.jobs.forEach((job) => {
+  filtered.forEach((job) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `job-item ${job.id === state.activeJobId ? "active" : ""}`;
+    let statusTxt = job.status;
+    if (job.status === "running") statusTxt = `${Math.round(job.progress_pct || 0)}%`;
+    else if (job.status === "queued" && job.queue_position) statusTxt = `Queue #${job.queue_position}`;
+
+    const posterHtml = job.has_poster
+      ? `<img class="job-poster" src="/api/jobs/${job.id}/poster.jpg" alt="" />`
+      : "";
     btn.innerHTML = `
-      <div class="job-item-title">${job.title}</div>
-      <div class="job-item-meta">
-        <span>${job.mode.toUpperCase()}</span>
-        <span>${job.status === "running" ? `${Math.round(job.progress_pct)}%` : job.status}</span>
+      <div class="job-item-row">
+        ${posterHtml}
+        <div class="job-body">
+          <div class="job-item-title">${job.title}</div>
+          <div class="job-item-meta">
+            <span>${job.mode.toUpperCase()}</span>
+            <span>${statusTxt}</span>
+          </div>
+        </div>
       </div>
     `;
     btn.onclick = () => selectJob(job.id);
@@ -402,10 +619,15 @@ function renderJobsSidebar() {
   });
 }
 
-async function selectJob(jobId) {
+// =========================================================================
+// Active Job & Interactive Data Loading
+// =========================================================================
+async function selectJob(jobId, updateHash = true) {
   state.activeJobId = jobId;
+  state.compareKeys.clear();
+  state.loadedInteractiveJobId = null;
   clearTimeout(state.pollTimer);
-  switchView("dashboard");
+  switchView("dashboard", updateHash);
   await refreshActiveJob();
 }
 
@@ -422,10 +644,32 @@ async function refreshActiveJob() {
       state.pollTimer = setTimeout(refreshActiveJob, 1200);
     } else {
       await loadJobs();
+      if (state.activeSummary && state.loadedInteractiveJobId !== state.activeJob.id) {
+        await loadInteractivePayloads(state.activeJob.id);
+      }
     }
   } catch (err) {
     showToast(err.message);
   }
+}
+
+async function loadInteractivePayloads(jobId) {
+  state.loadedInteractiveJobId = jobId;
+  const [replay, timeline, evData] = await Promise.all([
+    api(`/api/jobs/${jobId}/replay`).catch(() => null),
+    api(`/api/jobs/${jobId}/timeline`).catch(() => null),
+    api(`/api/jobs/${jobId}/events`).catch(() => ({ events: [] })),
+  ]);
+  if (state.activeJobId !== jobId) return;
+  state.activeReplay = replay;
+  state.activeTimeline = timeline;
+  state.activeEvents = evData?.events || [];
+
+  setupReplayTab();
+  renderOverviewCharts();
+  renderEventsList();
+  setupHeatmapFilters();
+  if (state.activeDashTab === "charts") renderChartsTabInteractive();
 }
 
 function renderDashboard() {
@@ -443,11 +687,23 @@ function renderDashboard() {
   $("dashTitle").textContent = job.title;
   $("dashModeChip").textContent = job.mode.toUpperCase();
   const badge = $("dashStatusBadge");
-  badge.textContent = job.status.toUpperCase();
+  badge.textContent =
+    job.status === "queued" && job.queue_position ? `QUEUED #${job.queue_position}` : job.status.toUpperCase();
   badge.className = `status-badge ${job.status}`;
   $("dashMetaLine").textContent = `${job.team_0_name} vs ${job.team_1_name} • ${new Date(job.created_at).toLocaleString()}`;
 
-  // Progress & Error visibility
+  // Attack direction chip
+  const dirChip = $("dashDirectionChip");
+  const dirs = summary?.attack_directions;
+  if (dirs) {
+    const t0Name = summary.teams?.["0"]?.name || "Team A";
+    dirChip.textContent = dirs.team_0_attacks_right ? `${t0Name} →` : `← ${t0Name}`;
+    dirChip.classList.remove("hidden");
+  } else {
+    dirChip.classList.add("hidden");
+  }
+
+  // Progress & Live Preview
   const isRunning = ["queued", "running"].includes(job.status);
   $("progressCard").classList.toggle("hidden", !isRunning);
   if (isRunning) {
@@ -455,36 +711,254 @@ function renderDashboard() {
     $("progressMessage").textContent = job.message || "";
     $("progressPct").textContent = `${Math.round(job.progress_pct || 0)}%`;
     $("progressFill").style.width = `${Math.min(100, job.progress_pct || 0)}%`;
+
+    const parts = [];
+    if (job.processing_fps) parts.push(`${job.processing_fps} fps`);
+    if (job.frames_done && job.frames_total) parts.push(`${job.frames_done}/${job.frames_total} frames`);
+    if (job.eta_seconds != null) parts.push(`ETA: ${fmtEta(job.eta_seconds)}`);
+    $("progressEtaRow").textContent = parts.join("  •  ");
+
+    // Stage stepper highlight
+    const st = String(job.stage || "");
+    const activeIdx = st.includes("ml") ? 3 : st.includes("encoding") ? 2 : st.includes("processing") ? 1 : 0;
+    document.querySelectorAll("#stageStepper .st-pill").forEach((el, i) => {
+      el.classList.toggle("done", i < activeIdx);
+      el.classList.toggle("active", i === activeIdx);
+    });
+
+    const pBox = $("livePreviewBox");
+    if (job.has_preview || job.has_poster) {
+      pBox.classList.remove("hidden");
+      $("livePreviewImg").src = `/api/jobs/${job.id}/preview.jpg?t=${Date.now()}`;
+    } else {
+      pBox.classList.add("hidden");
+    }
   }
 
   $("errorCard").classList.toggle("hidden", !job.error);
   if (job.error) $("errorText").textContent = job.error;
 
   const hasSummary = Boolean(summary);
-  $("kpiGrid").classList.toggle("hidden", !hasSummary);
-  $("dashSubTabs").classList.toggle("hidden", !hasSummary);
-  $("dlSummaryBtn").classList.toggle("hidden", !hasSummary);
-  $("dlPlayersCsvBtn").classList.toggle("hidden", !hasSummary);
+  ["kpiGrid", "dashSubTabs", "dlSummaryBtn", "dlPlayersCsvBtn", "swapTeamsBtn", "flipDirBtn", "reanalyzeToggleBtn", "printReportBtn"].forEach(
+    (id) => $(id).classList.toggle("hidden", !hasSummary)
+  );
 
   if (hasSummary) {
     $("dlSummaryBtn").href = `/api/jobs/${job.id}/download/match_summary.json`;
     $("dlPlayersCsvBtn").href = `/api/jobs/${job.id}/download/player_stats.csv`;
+    $("printReportBtn").href = `/report/${job.id}`;
 
     const t0 = summary.teams["0"];
     const t1 = summary.teams["1"];
+    $("reTeam0Name").value = t0.name;
+    $("reTeam0Color").value = t0.color || "#528dff";
+    $("reTeam1Name").value = t1.name;
+    $("reTeam1Color").value = t1.color || "#ed8996";
+
     $("kpiPossession").textContent = `${t0.name} ${t0.possession_pct}% — ${t1.possession_pct}% ${t1.name}`;
     $("possBarA").style.width = `${t0.possession_pct}%`;
     $("possBarA").style.background = t0.color || "var(--club-primary)";
     $("possBarB").style.width = `${t1.possession_pct}%`;
     $("possBarB").style.background = t1.color || "var(--red)";
-
     $("kpiDistance").textContent = `${Math.round(t0.total_running_distance_m)} m vs ${Math.round(t1.total_running_distance_m)} m`;
     $("kpiPasses").textContent = `${t0.successful_passes}/${t0.total_passes} (${t0.pass_accuracy_pct}%) | ${t1.successful_passes}/${t1.total_passes} (${t1.pass_accuracy_pct}%)`;
     $("kpiEvents").textContent = `${summary.events.shots} Shots • ${summary.events.crosses} Crosses`;
 
+    renderOverviewMeta(job, summary);
     renderChartsGallery(job.id, summary);
     renderPlayersTable(job, summary);
     renderVideoAndMarkers(job);
+  }
+}
+
+// =========================================================================
+// Overview Tab
+// =========================================================================
+function renderOverviewMeta(job, summary) {
+  const t0 = summary.teams["0"];
+  const t1 = summary.teams["1"];
+  const s0 = t0.shape_averages || {};
+  const s1 = t1.shape_averages || {};
+  const fmt = (v, unit) => (v != null ? `${v}${unit}` : "—");
+  $("overviewShapeGrid").innerHTML = `
+    <div class="shape-stat-box"><div class="lbl">Avg Width</div><div class="vals">${fmt(s0.width_m, "m")} vs ${fmt(s1.width_m, "m")}</div></div>
+    <div class="shape-stat-box"><div class="lbl">Avg Depth</div><div class="vals">${fmt(s0.depth_m, "m")} vs ${fmt(s1.depth_m, "m")}</div></div>
+    <div class="shape-stat-box"><div class="lbl">Compactness (Hull)</div><div class="vals">${fmt(s0.compactness_m2, " m²")} vs ${fmt(s1.compactness_m2, " m²")}</div></div>
+    <div class="shape-stat-box"><div class="lbl">Defensive Line</div><div class="vals">${fmt(s0.defensive_line_m, "m")} vs ${fmt(s1.defensive_line_m, "m")}</div></div>
+  `;
+
+  const top = [...(summary.players || [])].sort((a, b) => (b.running_distance_m || 0) - (a.running_distance_m || 0)).slice(0, 6);
+  const grid = $("featuredPlayersGrid");
+  grid.innerHTML = "";
+  top.forEach((p) => {
+    const tm = summary.teams[String(p.team_id)] || { name: `Team ${p.team_id}`, color: "#528dff" };
+    const title = p.display_name ? `${p.display_name} (#${p.roster_number || p.player_id})` : `${tm.name} #${p.player_id}`;
+    const avatar = p.has_thumb
+      ? `<img class="player-avatar" src="/api/jobs/${job.id}/players/${p.team_id}/${p.player_id}/thumb.jpg" alt="" />`
+      : `<div class="player-avatar-fallback" style="background:${tm.color}">#${p.roster_number || p.player_id}</div>`;
+    const card = document.createElement("div");
+    card.className = "featured-card";
+    card.innerHTML = `
+      ${avatar}
+      <div>
+        <div style="font-weight:700;font-size:13px">${title}</div>
+        <div class="hint-text">${p.running_distance_m} m • ${p.sprint_count || 0} sprints</div>
+        <div class="hint-text">${p.successful_pass_count}/${p.pass_count} passes (${p.pass_accuracy_pct}%)</div>
+      </div>
+    `;
+    card.onclick = () => openPlayerDrawer(p.team_id, p.player_id);
+    grid.appendChild(card);
+  });
+}
+
+function renderOverviewCharts() {
+  if (!state.activeTimeline || !state.activeSummary) return;
+  window.SportationCharts.renderPossessionTimeline(
+    $("overviewPossChart"),
+    state.activeTimeline,
+    state.activeSummary,
+    (sec) => jumpToTimestamp(sec)
+  );
+}
+
+// =========================================================================
+// 2D Tactical Replay Tab
+// =========================================================================
+function setupReplayTab() {
+  const job = state.activeJob;
+  const v = $("replayVideo");
+  const noV = $("replayNoVideo");
+  if (job?.has_video) {
+    noV.classList.add("hidden");
+    v.classList.remove("hidden");
+    const desired = `/api/jobs/${job.id}/video`;
+    if (!v.src.endsWith(desired)) v.src = desired;
+  } else {
+    noV.classList.remove("hidden");
+    v.classList.add("hidden");
+    v.removeAttribute("src");
+  }
+
+  if (!state.replayEngine) {
+    state.replayEngine = new window.SportationReplay($("tacticalReplayCanvas"), {
+      onSelectPlayer: (tid, pid) => openPlayerDrawer(tid, pid),
+      onTimeChange: (cur, dur) => {
+        $("replayScrubber").max = Math.max(1, dur);
+        $("replayScrubber").value = cur;
+        $("replayTimeLabel").textContent = `${fmtSec(cur)} / ${fmtSec(dur)}`;
+      },
+    });
+    v.addEventListener("timeupdate", () => {
+      if (state.replayEngine && !v.classList.contains("hidden")) {
+        state.replayEngine.syncFromVideo(v.currentTime);
+      }
+    });
+    v.addEventListener("play", () => ($("replayPlayBtn").textContent = "❚❚ Pause"));
+    v.addEventListener("pause", () => ($("replayPlayBtn").textContent = "▶ Play"));
+  }
+
+  state.replayEngine.load(state.activeReplay, state.activeSummary, state.activeEvents, v);
+  const dur = state.replayEngine.duration || 0;
+  $("replayScrubber").max = Math.max(1, dur);
+  $("replayScrubber").value = 0;
+  $("replayTimeLabel").textContent = `0:00 / ${fmtSec(dur)}`;
+}
+
+function jumpToTimestamp(sec) {
+  switchDashTab("replay");
+  setTimeout(() => {
+    if (state.replayEngine) state.replayEngine.seek(sec);
+    const v = $("replayVideo");
+    if (v && !v.classList.contains("hidden") && v.src) {
+      v.currentTime = sec;
+    }
+    const mv = $("matchVideoPlayer");
+    if (mv && !mv.classList.contains("hidden") && mv.src) {
+      mv.currentTime = sec;
+    }
+  }, 60);
+}
+
+// =========================================================================
+// Interactive Heatmaps, Pass Network & Shape Charts Tab
+// =========================================================================
+function setupHeatmapFilters() {
+  const sum = state.activeSummary;
+  if (!sum) return;
+  const dur = Math.max(1, Math.ceil(sum.duration_seconds || 60));
+  $("hmStartRange").max = dur;
+  $("hmEndRange").max = dur;
+  $("hmStartRange").value = 0;
+  $("hmEndRange").value = dur;
+  $("hmStartVal").textContent = fmtSec(0);
+  $("hmEndVal").textContent = fmtSec(dur);
+
+  const t0 = sum.teams["0"]?.name || "Team A";
+  const t1 = sum.teams["1"]?.name || "Team B";
+  $("hmTeamSelect").options[0].textContent = t0;
+  $("hmTeamSelect").options[1].textContent = t1;
+  $("pnTeamSelect").options[0].textContent = t0;
+  $("pnTeamSelect").options[1].textContent = t1;
+
+  populateHeatmapPlayerSelect();
+}
+
+function populateHeatmapPlayerSelect() {
+  const sum = state.activeSummary;
+  if (!sum) return;
+  const teamVal = $("hmTeamSelect").value;
+  const sel = $("hmPlayerSelect");
+  sel.innerHTML = `<option value="all">All Players</option>`;
+  (sum.players || [])
+    .filter((p) => teamVal === "all" || String(p.team_id) === teamVal)
+    .forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = `${p.team_id}:${p.player_id}`;
+      opt.textContent = p.display_name ? `#${p.roster_number || p.player_id} ${p.display_name}` : `Tracker #${p.player_id}`;
+      sel.appendChild(opt);
+    });
+}
+
+async function refreshInteractiveHeatmap() {
+  if (!state.activeJobId || !state.activeSummary) return;
+  const teamVal = $("hmTeamSelect").value;
+  const plVal = $("hmPlayerSelect").value;
+  const start = Number($("hmStartRange").value);
+  const end = Number($("hmEndRange").value);
+  $("hmStartVal").textContent = fmtSec(start);
+  $("hmEndVal").textContent = fmtSec(end);
+
+  const params = new URLSearchParams({ start: String(Math.min(start, end)), end: String(Math.max(start, end)) });
+  if (plVal !== "all") {
+    const [tid, pid] = plVal.split(":");
+    params.set("team", tid);
+    params.set("player", pid);
+  } else if (teamVal !== "all") {
+    params.set("team", teamVal);
+  }
+  const grid = await api(`/api/jobs/${state.activeJobId}/heatmap?${params.toString()}`);
+  $("hmSamplesLabel").textContent = `${grid.samples} tracking samples`;
+  const accent = teamVal === "1" ? state.activeSummary.teams["1"]?.color : state.activeSummary.teams["0"]?.color;
+  window.SportationCharts.renderInteractiveHeatmap($("interactiveHeatmapChart"), grid, accent);
+}
+
+function renderChartsTabInteractive() {
+  if (!state.activeSummary) return;
+  refreshInteractiveHeatmap();
+  window.SportationCharts.renderPassNetwork(
+    $("passNetworkChart"),
+    state.activeSummary.pass_network,
+    state.activeSummary,
+    Number($("pnTeamSelect").value),
+    (tid, pid) => openPlayerDrawer(tid, pid)
+  );
+  if (state.activeTimeline) {
+    window.SportationCharts.renderTeamShapeChart(
+      $("teamShapeChart"),
+      state.activeTimeline,
+      state.activeSummary,
+      $("shapeMetricSelect").value
+    );
   }
 }
 
@@ -493,7 +967,7 @@ function renderChartsGallery(jobId, summary) {
   grid.innerHTML = "";
   const entries = Object.entries(summary.charts || {});
   if (!entries.length) {
-    grid.innerHTML = `<div class="card empty-hint">No charts were generated for this match.</div>`;
+    grid.innerHTML = `<div class="card empty-hint">No static PNG charts generated.</div>`;
     return;
   }
   entries.forEach(([key, relPath]) => {
@@ -513,6 +987,59 @@ function renderChartsGallery(jobId, summary) {
   });
 }
 
+// =========================================================================
+// Events Timeline Tab
+// =========================================================================
+function renderEventsList() {
+  const list = $("eventsList");
+  const typeF = $("eventTypeFilter").value;
+  const teamF = $("eventTeamFilter").value;
+  const sum = state.activeSummary;
+
+  const filtered = (state.activeEvents || []).filter((e) => {
+    if (typeF !== "all" && e.type !== typeF) return false;
+    if (teamF !== "all" && String(e.team_id) !== teamF) return false;
+    return true;
+  });
+
+  $("eventsCountLabel").textContent = `${filtered.length} events • Click any row to jump`;
+  list.innerHTML = "";
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-hint">No matching events.</div>`;
+    return;
+  }
+  filtered.slice(0, 300).forEach((ev) => {
+    const tm = sum?.teams?.[String(ev.team_id)] || { name: `Team ${ev.team_id}`, color: "#94a3b8" };
+    const desc =
+      ev.type === "pass" || ev.type === "turnover"
+        ? `#${ev.player_id} → #${ev.to_player_id} (${ev.distance_m ?? "—"} m)`
+        : `#${ev.player_id} (${ev.speed_ms ? `${ev.speed_ms} m/s` : ""})`;
+    const row = document.createElement("div");
+    row.className = "event-row";
+    row.innerHTML = `
+      <div>
+        <span class="marker-time">${fmtSec(ev.time_sec)}</span>
+        <span class="event-tag ${ev.type}">${ev.type}</span>
+        <span class="team-dot" style="background:${tm.color};margin-left:6px"></span>
+        <strong>${tm.name}</strong> ${desc}
+      </div>
+      <span class="hint-text">Jump ▶</span>
+    `;
+    row.onclick = () => jumpToTimestamp(ev.time_sec);
+    list.appendChild(row);
+  });
+}
+
+// =========================================================================
+// Players Table + Thumbnails + Profile Drawer + Compare Radar
+// =========================================================================
+function updateCompareButton() {
+  const btn = $("compareSelectedBtn");
+  const n = state.compareKeys.size;
+  btn.classList.toggle("hidden", n !== 2);
+  btn.textContent = `Compare Selected (${n})`;
+}
+
 function renderPlayersTable(job, summary) {
   const tbody = $("playersTableBody");
   const filterTeam = $("playerTeamFilter").value;
@@ -520,24 +1047,40 @@ function renderPlayersTable(job, summary) {
 
   const allSquadPlayers = [];
   (state.clubProfile?.teams || []).forEach((t) => {
-    (t.players || []).forEach((p) => {
-      allSquadPlayers.push({ teamName: t.name, ...p });
-    });
+    (t.players || []).forEach((p) => allSquadPlayers.push({ teamName: t.name, ...p }));
   });
 
   let rows = [...(summary.players || [])];
-  if (filterTeam !== "all") {
-    rows = rows.filter((r) => String(r.team_id) === filterTeam);
-  }
+  if (filterTeam !== "all") rows = rows.filter((r) => String(r.team_id) === filterTeam);
   rows.sort((a, b) => (Number(b[sortBy]) || 0) - (Number(a[sortBy]) || 0));
 
   tbody.innerHTML = "";
   rows.forEach((p) => {
     const teamMeta = summary.teams[String(p.team_id)] || { name: `Team ${p.team_id}`, color: "#94a3b8" };
+    const key = `${p.team_id}:${p.player_id}`;
     const tr = document.createElement("tr");
 
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.checked = state.compareKeys.has(key);
+    chk.onclick = (e) => {
+      e.stopPropagation();
+      if (chk.checked) {
+        if (state.compareKeys.size >= 2) {
+          chk.checked = false;
+          showToast("Select at most 2 players to compare.");
+          return;
+        }
+        state.compareKeys.add(key);
+      } else {
+        state.compareKeys.delete(key);
+      }
+      updateCompareButton();
+    };
+
     const select = document.createElement("select");
-    select.innerHTML = `<option value="">-- Unassigned (Tracker #${p.player_id}) --</option>`;
+    select.onclick = (e) => e.stopPropagation();
+    select.innerHTML = `<option value="">-- Unassigned (#${p.player_id}) --</option>`;
     allSquadPlayers.forEach((sp) => {
       const opt = document.createElement("option");
       opt.value = JSON.stringify({ name: sp.name, number: sp.number, position: sp.position });
@@ -545,7 +1088,6 @@ function renderPlayersTable(job, summary) {
       if (p.display_name && p.display_name === sp.name) opt.selected = true;
       select.appendChild(opt);
     });
-
     select.onchange = async () => {
       const val = select.value ? JSON.parse(select.value) : { name: "", number: null, position: null };
       const resp = await api(`/api/jobs/${job.id}/player-mapping`, {
@@ -561,58 +1103,138 @@ function renderPlayersTable(job, summary) {
       });
       state.activeJob = resp.job;
       state.activeSummary = resp.summary;
-      showToast(val.name ? `Mapped Tracker #${p.player_id} → ${val.name}` : `Cleared mapping for #${p.player_id}`);
+      showToast(val.name ? `Mapped #${p.player_id} → ${val.name}` : `Cleared mapping for #${p.player_id}`);
     };
 
-    const speedTxt =
-      p.avg_speed_kmh != null ? `${p.avg_speed_kmh} / ${p.max_speed_kmh ?? "—"}` : "—";
+    const speedTxt = p.avg_speed_kmh != null ? `${p.avg_speed_kmh} / ${p.max_speed_kmh ?? "—"}` : "—";
+    const thumbHtml = p.has_thumb
+      ? `<img class="player-mini-thumb" src="/api/jobs/${job.id}/players/${p.team_id}/${p.player_id}/thumb.jpg" alt="" />`
+      : `<span class="team-dot" style="background:${teamMeta.color}"></span>`;
 
     tr.innerHTML = `
-      <td><span class="team-dot" style="background:${teamMeta.color}"></span>${teamMeta.name}</td>
-      <td><strong>#${p.player_id}</strong></td>
+      <td class="cmp-cell"></td>
+      <td><div class="player-cell">${thumbHtml}<div><strong>#${p.player_id}</strong><div class="hint-text">${teamMeta.name}</div></div></div></td>
       <td class="map-cell"></td>
       <td><strong>${p.running_distance_m} m</strong></td>
       <td>${speedTxt}</td>
+      <td>${p.sprint_count || 0} <span class="hint-text">(${Math.round((p.high_intensity_m || 0) + (p.sprint_m || 0))} m)</span></td>
       <td>${p.successful_pass_count} / ${p.pass_count}</td>
       <td>${p.pass_accuracy_pct}%</td>
-      <td>+${p.ball_gain} / -${p.ball_loss} (${p.gain_loss_diff >= 0 ? "+" : ""}${p.gain_loss_diff})</td>
+      <td>+${p.ball_gain} / -${p.ball_loss}</td>
     `;
+    tr.querySelector(".cmp-cell").appendChild(chk);
     tr.querySelector(".map-cell").appendChild(select);
+    tr.onclick = () => openPlayerDrawer(p.team_id, p.player_id);
     tbody.appendChild(tr);
   });
+  updateCompareButton();
 }
 
+async function openPlayerDrawer(teamId, playerId) {
+  if (!state.activeJobId) return;
+  try {
+    const prof = await api(`/api/jobs/${state.activeJobId}/players/${teamId}/${playerId}`);
+    const p = prof.player;
+    const tm = prof.team || { name: `Team ${teamId}`, color: "#528dff" };
+    $("drawerPlayerName").textContent = p.display_name
+      ? `#${p.roster_number || p.player_id} ${p.display_name}`
+      : `${tm.name} — Tracker #${p.player_id}`;
+    $("drawerPlayerSub").textContent = `${tm.name}${p.roster_position ? ` • ${p.roster_position}` : ""}`;
+
+    const th = $("drawerPlayerThumb");
+    if (p.has_thumb) {
+      th.src = `/api/jobs/${state.activeJobId}/players/${teamId}/${playerId}/thumb.jpg`;
+      th.classList.remove("hidden");
+    } else {
+      th.classList.add("hidden");
+    }
+
+    $("drawerKpis").innerHTML = `
+      <div class="drawer-kpi"><div class="k">Distance</div><div class="v">${p.running_distance_m} m</div></div>
+      <div class="drawer-kpi"><div class="k">Max Speed</div><div class="v">${p.max_speed_kmh ?? "—"} km/h</div></div>
+      <div class="drawer-kpi"><div class="k">Sprints</div><div class="v">${p.sprint_count || 0}</div></div>
+      <div class="drawer-kpi"><div class="k">Passes</div><div class="v">${p.successful_pass_count}/${p.pass_count}</div></div>
+      <div class="drawer-kpi"><div class="k">Pass Acc</div><div class="v">${p.pass_accuracy_pct}%</div></div>
+      <div class="drawer-kpi"><div class="k">Gain / Loss</div><div class="v">+${p.ball_gain} / -${p.ball_loss}</div></div>
+    `;
+
+    $("playerDrawerBackdrop").classList.remove("hidden");
+    setTimeout(() => {
+      window.SportationCharts.renderSpeedZones($("drawerSpeedZonesChart"), p);
+      window.SportationCharts.renderPerMinuteDistance($("drawerPerMinChart"), p, tm.color);
+      window.SportationCharts.renderInteractiveHeatmap($("drawerHeatmapChart"), prof.heatmap, tm.color);
+    }, 30);
+
+    const evList = $("drawerEventsList");
+    evList.innerHTML = "";
+    const evs = prof.events || [];
+    if (!evs.length) {
+      evList.innerHTML = `<div class="empty-hint">No events recorded for this player.</div>`;
+    } else {
+      evs.slice(0, 60).forEach((ev) => {
+        const r = document.createElement("div");
+        r.className = "event-row";
+        r.innerHTML = `<span><span class="marker-time">${fmtSec(ev.time_sec)}</span> <span class="event-tag ${ev.type}">${ev.type}</span></span><span class="hint-text">Jump ▶</span>`;
+        r.onclick = () => {
+          $("playerDrawerBackdrop").classList.add("hidden");
+          jumpToTimestamp(ev.time_sec);
+        };
+        evList.appendChild(r);
+      });
+    }
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+// =========================================================================
+// Video & Markers (with visual dots + keyboard shortcuts)
+// =========================================================================
 function renderVideoAndMarkers(job) {
   const player = $("matchVideoPlayer");
   const notice = $("noVideoNotice");
+  const dotsBar = $("markerDotsBar");
   if (job.has_video) {
     notice.classList.add("hidden");
     player.classList.remove("hidden");
     const desiredSrc = `/api/jobs/${job.id}/video`;
-    if (!player.src.endsWith(desiredSrc)) {
-      player.src = desiredSrc;
-    }
+    if (!player.src.endsWith(desiredSrc)) player.src = desiredSrc;
   } else {
     notice.classList.remove("hidden");
     player.classList.add("hidden");
+    dotsBar.classList.add("hidden");
     player.removeAttribute("src");
   }
 
   const list = $("markersList");
   const markers = job.markers || [];
   list.innerHTML = "";
+  dotsBar.innerHTML = "";
+  const dur = state.activeSummary?.duration_seconds || player.duration || 0;
+  dotsBar.classList.toggle("hidden", !(job.has_video && markers.length && dur > 0));
+
   if (!markers.length) {
-    list.innerHTML = `<div class="empty-hint">No tactical markers yet.</div>`;
+    list.innerHTML = `<div class="empty-hint">No tactical markers yet. Press M while watching to add one!</div>`;
     return;
   }
   markers.forEach((m) => {
-    const mins = Math.floor(m.time_sec / 60);
-    const secs = String(Math.floor(m.time_sec % 60)).padStart(2, "0");
+    if (dur > 0) {
+      const dot = document.createElement("div");
+      dot.className = "marker-dot";
+      dot.style.left = `${Math.min(100, (m.time_sec / dur) * 100)}%`;
+      dot.title = `${fmtSec(m.time_sec)} — ${m.label}`;
+      dot.onclick = () => {
+        player.currentTime = m.time_sec;
+        player.play().catch(() => {});
+      };
+      dotsBar.appendChild(dot);
+    }
+
     const div = document.createElement("div");
     div.className = "marker-item";
     div.innerHTML = `
       <div>
-        <span class="marker-time">${mins}:${secs}</span> — <strong>${m.label}</strong>
+        <span class="marker-time">${fmtSec(m.time_sec)}</span> — <strong>${m.label}</strong>
         ${m.note ? `<div class="hint-text">${m.note}</div>` : ""}
       </div>
       <button type="button" class="btn btn-danger btn-sm">✕</button>
@@ -646,6 +1268,7 @@ function openLightbox(title, url, filename) {
 function bindEvents() {
   $("langEnBtn").onclick = () => applyLanguage("en");
   $("langTrBtn").onclick = () => applyLanguage("tr");
+  window.addEventListener("hashchange", applyHashRoute);
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.onclick = () => {
@@ -654,7 +1277,21 @@ function bindEvents() {
     };
   });
 
-  // Input mode tabs (Video vs CSV)
+  // Match library search & filter
+  $("jobSearchInput").oninput = (e) => {
+    state.jobSearch = e.target.value;
+    renderJobsSidebar();
+  };
+  document.querySelectorAll("[data-job-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      state.jobFilter = btn.dataset.jobFilter;
+      document.querySelectorAll("[data-job-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderJobsSidebar();
+    };
+  });
+
+  // Input mode tabs
   document.querySelectorAll("[data-input-tab]").forEach((btn) => {
     btn.onclick = () => {
       document.querySelectorAll("[data-input-tab]").forEach((b) => b.classList.remove("active"));
@@ -664,18 +1301,88 @@ function bindEvents() {
     };
   });
 
-  // Dashboard sub-tabs
-  document.querySelectorAll("[data-dash-tab]").forEach((btn) => {
-    btn.onclick = () => {
-      document.querySelectorAll("[data-dash-tab]").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".dash-pane").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      $(`pane-${btn.dataset.dashTab}`).classList.add("active");
+  // Quality presets sync stride input
+  document.querySelectorAll("#qualityPresets .preset-card").forEach((card) => {
+    card.onclick = () => {
+      document.querySelectorAll("#qualityPresets .preset-card").forEach((c) => c.classList.remove("active"));
+      card.classList.add("active");
+      $("videoStrideInput").value = card.dataset.stride;
     };
   });
 
+  // Eyedropper jersey color picker
+  $("videoTeam0Color").oninput = syncSwatches;
+  $("videoTeam1Color").oninput = syncSwatches;
+  $("pickTeam0Btn").onclick = () => {
+    state.pickingTeam = 0;
+    $("pickTeam0Btn").classList.add("picking");
+    $("pickTeam1Btn").classList.remove("picking");
+    showToast("Click on a Team A player's jersey in the preview frame.");
+  };
+  $("pickTeam1Btn").onclick = () => {
+    state.pickingTeam = 1;
+    $("pickTeam1Btn").classList.add("picking");
+    $("pickTeam0Btn").classList.remove("picking");
+    showToast("Click on a Team B player's jersey in the preview frame.");
+  };
+  $("videoFramePickerCanvas").onclick = (e) => {
+    if (state.pickingTeam === null) return;
+    const canvas = $("videoFramePickerCanvas");
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width);
+    const y = Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    // Average 5x5 patch for clean jersey color
+    const px = ctx.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      r += px[i]; g += px[i + 1]; b += px[i + 2]; n++;
+    }
+    const hex = `#${[r / n, g / n, b / n].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+    const targetInput = state.pickingTeam === 0 ? $("videoTeam0Color") : $("videoTeam1Color");
+    targetInput.value = hex;
+    syncSwatches();
+    showToast(`Team ${state.pickingTeam === 0 ? "A" : "B"} jersey color set to ${hex.toUpperCase()}`);
+    state.pickingTeam = null;
+    $("pickTeam0Btn").classList.remove("picking");
+    $("pickTeam1Btn").classList.remove("picking");
+  };
+
+  // Probe local disk path for frame preview
+  $("probeLocalVideoBtn").onclick = async () => {
+    const p = $("localVideoPath").value.trim();
+    if (!p) {
+      showToast("Enter a local video path first.");
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.append("local_video_path", p);
+      const meta = await api("/api/video/probe", { method: "POST", body: fd });
+      if (meta.frame_data_url) {
+        const img = new Image();
+        img.onload = () => {
+          drawPickerImage(
+            img,
+            img.naturalWidth,
+            img.naturalHeight,
+            `Video: ${meta.width}×${meta.height} @ ${meta.fps} fps • ${meta.duration_sec}s (${meta.total_frames} frames)`
+          );
+        };
+        img.src = meta.frame_data_url;
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  // Dashboard sub-tabs
+  document.querySelectorAll("[data-dash-tab]").forEach((btn) => {
+    btn.onclick = () => switchDashTab(btn.dataset.dashTab);
+  });
+
   // Dropzones
-  setupDropzone("videoDropzone", "videoFileInput", "videoFileLabel");
+  setupDropzone("videoDropzone", "videoFileInput", "videoFileLabel", (file) => previewBrowserVideoFile(file));
   setupDropzone("csvDropzone", "csvFileInput", "csvFileLabel");
 
   // 1-Click Sample Demo
@@ -712,14 +1419,16 @@ function bindEvents() {
     e.preventDefault();
     const formData = new FormData($("videoForm"));
     if (!$("videoFileInput").files.length) formData.delete("file");
+    if (!$("videoEndSec").value) formData.delete("end_sec");
     formData.set("ball_detection", $("videoForm").querySelector('[name="ball_detection"]').checked);
     formData.set("homography", $("videoForm").querySelector('[name="homography"]').checked);
     formData.set("show_radar", $("videoForm").querySelector('[name="show_radar"]').checked);
+    formData.set("match_team_colors", $("matchTeamColorsChk").checked);
     try {
       const resp = await api("/api/jobs/video", { method: "POST", body: formData });
       await loadJobs();
       await selectJob(resp.job.id);
-      showToast("Video CV + ML analysis started!");
+      showToast("Video analysis queued!");
     } catch (err) {
       showToast(err.message);
     }
@@ -744,6 +1453,90 @@ function bindEvents() {
     }
   };
 
+  // Rename, Swap Teams, Flip Attack Direction, Re-run ML
+  $("renameJobBtn").onclick = async () => {
+    if (!state.activeJob) return;
+    const next = prompt("Match title:", state.activeJob.title);
+    if (!next || !next.trim()) return;
+    const resp = await api(`/api/jobs/${state.activeJobId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: next.trim() }),
+    });
+    state.activeJob = resp.job;
+    renderDashboard();
+    await loadJobs();
+    showToast("Match renamed.");
+  };
+
+  $("swapTeamsBtn").onclick = async () => {
+    if (!state.activeJobId) return;
+    try {
+      showToast("Swapping teams & refreshing ML analytics...");
+      const resp = await api(`/api/jobs/${state.activeJobId}/swap-teams`, { method: "POST" });
+      state.activeJob = resp.job;
+      state.activeSummary = resp.summary;
+      state.loadedInteractiveJobId = null;
+      renderDashboard();
+      await loadInteractivePayloads(state.activeJobId);
+      showToast("Teams swapped successfully!");
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  $("flipDirBtn").onclick = async () => {
+    if (!state.activeJobId || !state.activeSummary) return;
+    const curRight = Boolean(state.activeSummary.attack_directions?.team_0_attacks_right);
+    try {
+      showToast("Flipping attack direction & recalculating zones...");
+      const resp = await api(`/api/jobs/${state.activeJobId}/reanalyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ team_0_attacks_right: !curRight }),
+      });
+      state.activeJob = resp.job;
+      state.activeSummary = resp.summary;
+      state.loadedInteractiveJobId = null;
+      renderDashboard();
+      await loadInteractivePayloads(state.activeJobId);
+      showToast("Attack direction flipped!");
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  $("reanalyzeToggleBtn").onclick = () => $("reanalyzeForm").classList.toggle("hidden");
+  $("closeReanalyzeBtn").onclick = () => $("reanalyzeForm").classList.add("hidden");
+  $("reanalyzeForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.activeJobId) return;
+    try {
+      showToast("Re-running ML analytics...");
+      const resp = await api(`/api/jobs/${state.activeJobId}/reanalyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          team_0_name: $("reTeam0Name").value,
+          team_0_color: $("reTeam0Color").value,
+          team_1_name: $("reTeam1Name").value,
+          team_1_color: $("reTeam1Color").value,
+          shot_speed_m_per_s: Number($("reShotSpeed").value) || 30,
+        }),
+      });
+      state.activeJob = resp.job;
+      state.activeSummary = resp.summary;
+      state.loadedInteractiveJobId = null;
+      $("reanalyzeForm").classList.add("hidden");
+      renderDashboard();
+      await loadInteractivePayloads(state.activeJobId);
+      await loadJobs();
+      showToast("Analytics updated!");
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   // Cancel / Delete active job
   $("cancelJobBtn").onclick = async () => {
     if (!state.activeJobId) return;
@@ -761,13 +1554,93 @@ function bindEvents() {
     showToast("Match deleted.");
   };
 
-  // Player filters
+  // Replay controls
+  $("replayPlayBtn").onclick = () => {
+    if (!state.replayEngine) return;
+    const isPlaying = state.replayEngine.togglePlay();
+    $("replayPlayBtn").textContent = isPlaying ? "❚❚ Pause" : "▶ Play";
+  };
+  $("replayScrubber").oninput = (e) => {
+    if (state.replayEngine) state.replayEngine.seek(Number(e.target.value));
+  };
+  $("replaySpeedSelect").onchange = (e) => {
+    if (state.replayEngine) state.replayEngine.setPlaybackRate(Number(e.target.value));
+  };
+  ["layerTrails", "layerHull", "layerDefLine", "layerPasses"].forEach((id) => {
+    const map = { layerTrails: "trails", layerHull: "hull", layerDefLine: "defLine", layerPasses: "passes" };
+    $(id).onchange = (e) => {
+      if (state.replayEngine) state.replayEngine.setLayer(map[id], e.target.checked);
+    };
+  });
+
+  // Heatmap, Pass Network & Shape controls
+  $("hmTeamSelect").onchange = () => {
+    populateHeatmapPlayerSelect();
+    refreshInteractiveHeatmap();
+  };
+  $("hmPlayerSelect").onchange = refreshInteractiveHeatmap;
+  $("hmStartRange").oninput = refreshInteractiveHeatmap;
+  $("hmEndRange").oninput = refreshInteractiveHeatmap;
+  $("pnTeamSelect").onchange = renderChartsTabInteractive;
+  $("shapeMetricSelect").onchange = renderChartsTabInteractive;
+
+  // Events filters
+  $("eventTypeFilter").onchange = renderEventsList;
+  $("eventTeamFilter").onchange = renderEventsList;
+
+  // Player filters & Compare radar
   $("playerTeamFilter").onchange = () => {
     if (state.activeJob && state.activeSummary) renderPlayersTable(state.activeJob, state.activeSummary);
   };
   $("playerSortSelect").onchange = () => {
     if (state.activeJob && state.activeSummary) renderPlayersTable(state.activeJob, state.activeSummary);
   };
+  $("compareSelectedBtn").onclick = () => {
+    const keys = [...state.compareKeys];
+    if (keys.length !== 2 || !state.activeSummary) return;
+    const find = (k) => {
+      const [tid, pid] = k.split(":").map(Number);
+      return (state.activeSummary.players || []).find((p) => p.team_id === tid && p.player_id === pid);
+    };
+    const pA = find(keys[0]);
+    const pB = find(keys[1]);
+    if (!pA || !pB) return;
+    $("compareModal").classList.remove("hidden");
+    setTimeout(() => window.SportationCharts.renderCompareRadar($("compareRadarChart"), pA, pB, state.activeSummary), 30);
+  };
+  $("closeCompareBtn").onclick = () => $("compareModal").classList.add("hidden");
+  $("compareModal").onclick = (e) => {
+    if (e.target.id === "compareModal") $("compareModal").classList.add("hidden");
+  };
+
+  // Drawer close
+  $("closeDrawerBtn").onclick = () => $("playerDrawerBackdrop").classList.add("hidden");
+  $("playerDrawerBackdrop").onclick = (e) => {
+    if (e.target.id === "playerDrawerBackdrop") $("playerDrawerBackdrop").classList.add("hidden");
+  };
+
+  // Video keyboard shortcuts (when on Video & Notes tab and not typing in an input)
+  document.addEventListener("keydown", (e) => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    if (state.activeDashTab !== "video" || !$("view-dashboard").classList.contains("active")) return;
+    const v = $("matchVideoPlayer");
+    if (!v || v.classList.contains("hidden")) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (v.paused) v.play().catch(() => {});
+      else v.pause();
+    } else if (e.code === "ArrowLeft") {
+      e.preventDefault();
+      v.currentTime = Math.max(0, v.currentTime - 5);
+    } else if (e.code === "ArrowRight") {
+      e.preventDefault();
+      v.currentTime = Math.min(v.duration || v.currentTime + 5, v.currentTime + 5);
+    } else if (e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      $("markerLabel").focus();
+      showToast(`Adding marker at ${fmtSec(v.currentTime)}`);
+    }
+  });
 
   // Markers
   $("markerForm").onsubmit = async (e) => {
@@ -790,7 +1663,7 @@ function bindEvents() {
     showToast("Marker added.");
   };
 
-  // Tactical Q&A
+  // Tactical Q&A with clickable #player links
   const sendQuestion = async (question) => {
     if (!state.activeJobId || !question.trim()) return;
     const log = $("chatLog");
@@ -808,7 +1681,15 @@ function bindEvents() {
       });
       const bDiv = document.createElement("div");
       bDiv.className = "chat-msg bot";
-      bDiv.textContent = resp.answer;
+      const safe = resp.answer.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      bDiv.innerHTML = safe.replace(/#(\d+)/g, '<button type="button" class="qa-player-link" data-pid="$1">#$1</button>');
+      bDiv.querySelectorAll(".qa-player-link").forEach((link) => {
+        link.onclick = () => {
+          const pid = Number(link.dataset.pid);
+          const match = (state.activeSummary?.players || []).find((p) => p.player_id === pid);
+          if (match) openPlayerDrawer(match.team_id, match.player_id);
+        };
+      });
       log.appendChild(bDiv);
       log.scrollTop = log.scrollHeight;
     } catch (err) {
@@ -868,10 +1749,7 @@ function bindEvents() {
       const resp = await api("/api/club/teams", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: $("newTeamName").value,
-          color: $("newTeamColor").value,
-        }),
+        body: JSON.stringify({ name: $("newTeamName").value, color: $("newTeamColor").value }),
       });
       state.clubProfile = resp.profile;
       state.selectedStudioTeamId = resp.team.id;
@@ -915,7 +1793,7 @@ function bindEvents() {
     }
   };
 
-  // Model download
+  // Model download & TensorRT optimize
   $("downloadModelsBtn").onclick = async () => {
     try {
       await api("/api/models/download", {
@@ -929,6 +1807,19 @@ function bindEvents() {
       showToast(err.message);
     }
   };
+  $("optimizeModelsBtn").onclick = async () => {
+    try {
+      await api("/api/models/optimize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fmt: "engine", overwrite: false }),
+      });
+      showToast("TensorRT FP16 optimization started (~2-4 min)...");
+      setTimeout(loadModelStatus, 1500);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
 
   // Lightbox close
   $("lightboxClose").onclick = () => $("lightbox").classList.add("hidden");
@@ -937,13 +1828,16 @@ function bindEvents() {
   };
 }
 
-function setupDropzone(zoneId, inputId, labelId) {
+function setupDropzone(zoneId, inputId, labelId, onFile) {
   const zone = $(zoneId);
   const input = $(inputId);
   const label = $(labelId);
   zone.onclick = () => input.click();
   input.onchange = () => {
-    if (input.files.length) label.textContent = `Selected: ${input.files[0].name}`;
+    if (input.files.length) {
+      label.textContent = `Selected: ${input.files[0].name}`;
+      if (onFile) onFile(input.files[0]);
+    }
   };
   zone.ondragover = (e) => {
     e.preventDefault();
@@ -956,6 +1850,7 @@ function setupDropzone(zoneId, inputId, labelId) {
     if (e.dataTransfer.files.length) {
       input.files = e.dataTransfer.files;
       label.textContent = `Selected: ${e.dataTransfer.files[0].name}`;
+      if (onFile) onFile(e.dataTransfer.files[0]);
     }
   };
 }
@@ -964,6 +1859,7 @@ async function init() {
   applyLanguage(state.lang);
   bindEvents();
   await Promise.all([loadClubProfile(), loadJobs(), loadModelStatus()]);
+  await applyHashRoute();
 }
 
 init();

@@ -107,6 +107,16 @@ class PipelineOptions:
     max_ids_per_team: int = 12
     prefer_tensorrt: bool = True
     team_colors: list[str] = field(default_factory=lambda: list(DEFAULT_COLORS))
+    # Analyze only a time window of the source video (seconds). None = until the end.
+    start_sec: float = 0.0
+    end_sec: Optional[float] = None
+    # When True, cluster 0/1 are re-ordered so they match team_colors[0]/[1] (jersey colors).
+    match_team_colors: bool = False
+    # Optional output locations for per-player thumbnails and a live preview frame.
+    thumbnails_dir: Optional[str] = None
+    preview_path: Optional[str] = None
+    preview_interval_sec: float = 1.0
+    preview_width: int = 640
 
 
 def resolve_device(requested: Optional[str] = None) -> str:

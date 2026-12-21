@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+import cv2
 import numpy as np
 
 from .ball import (
@@ -43,7 +44,10 @@ from .team import (
     JerseyFeatureExtractor,
     TeamClassifier,
     TeamTracker,
+    bgr_to_hex,
+    cluster_jersey_colors,
     get_crops,
+    match_clusters_to_colors,
     resolve_goalkeepers_team_id,
 )
 from .tracking import (
@@ -87,6 +91,9 @@ class AnalysisResult:
     elapsed_seconds: float
     csv_row_count: int = 0
     homography_fallback_frames: int = 0
+    source_fps: float = 25.0
+    stride: int = 1
+    team_assignment: Optional[Dict[str, Any]] = None
 
 
 def _emit_progress(
@@ -165,6 +172,82 @@ def _resolve_class_ids(model: Any) -> Tuple[int, int, int]:
     return GOALKEEPER_CLASS_ID, PLAYER_CLASS_ID, REFEREE_CLASS_ID
 
 
+def _compute_frame_window(
+    total_frames: int,
+    source_fps: float,
+    stride: int,
+    start_sec: float = 0.0,
+    end_sec: Optional[float] = None,
+) -> Tuple[int, Optional[int], int]:
+    """Compute `(start_frame, end_frame, expected_processed_frames)` for a time window."""
+    s_fps = max(float(source_fps or 25.0), 1e-6)
+    step = max(1, int(stride))
+    start_f = max(0, int(round(max(0.0, float(start_sec or 0.0)) * s_fps)))
+    if total_frames > 0:
+        start_f = min(start_f, max(0, total_frames - 1))
+
+    end_f: Optional[int] = None
+    if end_sec is not None and float(end_sec) > 0:
+        end_f = int(round(float(end_sec) * s_fps))
+        if total_frames > 0:
+            end_f = min(end_f, total_frames)
+        if end_f <= start_f:
+            end_f = start_f + 1
+
+    if total_frames > 0:
+        effective_end = end_f if end_f is not None else total_frames
+        span = max(1, effective_end - start_f)
+        expected = max(1, (span + step - 1) // step)
+    elif end_f is not None:
+        span = max(1, end_f - start_f)
+        expected = max(1, (span + step - 1) // step)
+    else:
+        expected = 0
+
+    return start_f, end_f, expected
+
+
+def _write_preview_frame(frame: np.ndarray, preview_path: Path, max_width: int = 640) -> None:
+    """Atomically save a downscaled JPEG preview frame for live browser UI polling."""
+    try:
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        h, w = frame.shape[:2]
+        if max_width > 0 and w > max_width:
+            scale = max_width / float(w)
+            resized = cv2.resize(frame, (max_width, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+        else:
+            resized = frame
+        ok, buf = cv2.imencode(".jpg", resized, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        if ok:
+            tmp = preview_path.with_suffix(".tmp.jpg")
+            tmp.write_bytes(buf.tobytes())
+            tmp.replace(preview_path)
+    except Exception:
+        pass
+
+
+def _save_player_thumbnails(
+    thumbs_dir: Path,
+    best_thumbs: Dict[Tuple[int, int], Tuple[float, np.ndarray]],
+) -> None:
+    """Persist the sharpest captured crop for each `(team_id, stable_jersey_id)`."""
+    if not best_thumbs:
+        return
+    thumbs_dir.mkdir(parents=True, exist_ok=True)
+    for (team_id, jid), (_, crop) in best_thumbs.items():
+        try:
+            if crop is None or crop.size == 0:
+                continue
+            h, w = crop.shape[:2]
+            if h > 180:
+                scale = 180.0 / float(h)
+                crop = cv2.resize(crop, (max(1, int(w * scale)), 180), interpolation=cv2.INTER_AREA)
+            out_path = thumbs_dir / f"{int(team_id)}_{int(jid)}.jpg"
+            cv2.imwrite(str(out_path), crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        except Exception:
+            continue
+
+
 def run_full_analysis_stream(
     source_video_path: str | Path,
     device: str,
@@ -176,6 +259,9 @@ def run_full_analysis_stream(
     pitch_config: SoccerPitchConfiguration = DEFAULT_PITCH_CONFIG,
     progress_callback: Optional[ProgressCallback] = None,
     cancel_event: Optional[threading.Event] = None,
+    shared_clip_model: Optional[Any] = None,
+    shared_processor: Optional[Any] = None,
+    team_assignment_out: Optional[Dict[str, Any]] = None,
 ) -> Iterator[Tuple[np.ndarray, Dict[Tuple[int, int], Dict[str, Any]], bool]]:
     """Yield `(annotated_frame, frame_tracking_data, used_homography_fallback)` per frame."""
     import supervision as sv
@@ -183,16 +269,32 @@ def run_full_analysis_stream(
     opts = options or PipelineOptions()
     src_str = str(source_video_path)
     video_info = sv.VideoInfo.from_video_path(src_str)
-    fps = float(video_info.fps or 25.0)
-    total_frames = int(video_info.total_frames or 0)
+    source_fps = float(video_info.fps or 25.0)
+    stride = max(1, int(opts.stride))
+    fps = source_fps / stride
+    total_video_frames = int(video_info.total_frames or 0)
+    start_frame, end_frame, expected_frames = _compute_frame_window(
+        total_frames=total_video_frames,
+        source_fps=source_fps,
+        stride=stride,
+        start_sec=opts.start_sec,
+        end_sec=opts.end_sec,
+    )
 
     gk_cls, pl_cls, ref_cls = _resolve_class_ids(player_detection_model)
     annotators = AnnotatorBundle.create(colors=opts.team_colors, pitch_config=pitch_config)
 
-    # 1) Collect player crops across strided frames for unsupervised team clustering
-    _emit_progress(progress_callback, "fitting_teams", 0, max(1, total_frames), "Collecting player crops...")
+    # 1) Collect player crops across strided frames inside the selected window
+    window_span = max(1, (end_frame if end_frame is not None else total_video_frames) - start_frame)
+    effective_crop_stride = max(1, min(int(opts.crop_stride), max(1, window_span // 8)))
+    _emit_progress(progress_callback, "fitting_teams", 0, max(1, window_span), "Collecting player crops...")
     crops: List[np.ndarray] = []
-    crop_gen = sv.get_video_frames_generator(source_path=src_str, stride=max(1, opts.crop_stride))
+    crop_gen = sv.get_video_frames_generator(
+        source_path=src_str,
+        stride=effective_crop_stride,
+        start=start_frame,
+        end=end_frame,
+    )
     for step_idx, frame in enumerate(crop_gen):
         _check_cancelled(cancel_event)
         res = player_detection_model(frame, imgsz=opts.player_imgsz, verbose=False)[0]
@@ -202,16 +304,41 @@ def run_full_analysis_stream(
         _emit_progress(
             progress_callback,
             "fitting_teams",
-            min(step_idx * opts.crop_stride, total_frames),
-            max(1, total_frames),
+            min(step_idx * effective_crop_stride, window_span),
+            max(1, window_span),
             f"Collected {len(crops)} player crops",
         )
 
     team_kwargs: Dict[str, Any] = {"device": device}
     if clip_model_path:
         team_kwargs["clip_model_path"] = clip_model_path
+    if shared_clip_model is not None and shared_processor is not None:
+        team_kwargs["shared_clip_model"] = shared_clip_model
+        team_kwargs["shared_processor"] = shared_processor
     team_classifier = TeamClassifier(**team_kwargs)
     team_classifier.fit(crops)
+
+    # Match unsupervised clusters (0/1) to the two chosen team jersey colors when enabled
+    cluster_hex: List[Optional[str]] = [None, None]
+    swapped = False
+    match_conf = 0.0
+    if team_classifier.fit_labels is not None and len(crops) == len(team_classifier.fit_labels):
+        cluster_bgr = cluster_jersey_colors(crops, team_classifier.fit_labels)
+        cluster_hex = [bgr_to_hex(c) if c is not None else None for c in cluster_bgr]
+        if opts.match_team_colors and len(opts.team_colors) >= 2:
+            swapped, match_conf = match_clusters_to_colors(cluster_bgr, opts.team_colors[:2])
+            team_classifier.swap_labels = swapped
+            if swapped:
+                cluster_hex = [cluster_hex[1], cluster_hex[0]]
+    if team_assignment_out is not None:
+        team_assignment_out.update(
+            {
+                "auto": bool(opts.match_team_colors),
+                "swapped": bool(swapped),
+                "confidence": float(match_conf),
+                "detected_colors": cluster_hex,
+            }
+        )
 
     # Share CLIP backbone with JerseyFeatureExtractor to halve VRAM & startup time
     jersey_extractor: Optional[JerseyFeatureExtractor] = None
@@ -255,173 +382,220 @@ def run_full_analysis_stream(
     last_valid_transformer: Optional[ViewTransformer] = None
     last_display_data: Dict[Tuple[int, int], Dict[str, Any]] = {}
 
-    # 3) Main per-frame processing loop
-    frame_gen = sv.get_video_frames_generator(source_path=src_str, stride=max(1, opts.stride))
-    for frame_index, frame in enumerate(frame_gen):
-        _check_cancelled(cancel_event)
-        annotated = frame.copy()
-        used_fallback = False
+    preview_path = Path(opts.preview_path) if opts.preview_path else None
+    last_preview_ts = 0.0
+    thumbs_dir = Path(opts.thumbnails_dir) if opts.thumbnails_dir else None
+    best_thumbs: Dict[Tuple[int, int], Tuple[float, np.ndarray]] = {}
 
-        # Pitch keypoint detection & homography (computed ONCE per frame, reused by radar)
-        transformer: Optional[ViewTransformer] = None
-        if use_homography:
-            keypoints = extract_pitch_keypoints(
-                frame,
-                pitch_detection_model,
-                conf=opts.pitch_conf,
-                n_vertices=len(pitch_config.vertices),
-                imgsz=opts.pitch_imgsz,
-            )
-            transformer = compute_view_transformer(keypoints, config=pitch_config)
-            if transformer is not None:
-                last_valid_transformer = transformer
-            elif last_valid_transformer is not None:
-                transformer = last_valid_transformer
-                used_fallback = True
+    # 3) Main per-frame processing loop (inside [start_frame, end_frame) with stride)
+    frame_gen = sv.get_video_frames_generator(
+        source_path=src_str,
+        stride=stride,
+        start=start_frame,
+        end=end_frame,
+    )
+    try:
+        for frame_index, frame in enumerate(frame_gen):
+            _check_cancelled(cancel_event)
+            annotated = frame.copy()
+            used_fallback = False
 
-            player_speed_estimator.transformer = transformer
-            if ball_speed_estimator is not None:
-                ball_speed_estimator.transformer = transformer
+            # Pitch keypoint detection & homography (computed ONCE per frame, reused by radar)
+            transformer: Optional[ViewTransformer] = None
+            if use_homography:
+                keypoints = extract_pitch_keypoints(
+                    frame,
+                    pitch_detection_model,
+                    conf=opts.pitch_conf,
+                    n_vertices=len(pitch_config.vertices),
+                    imgsz=opts.pitch_imgsz,
+                )
+                transformer = compute_view_transformer(keypoints, config=pitch_config)
+                if transformer is not None:
+                    last_valid_transformer = transformer
+                elif last_valid_transformer is not None:
+                    transformer = last_valid_transformer
+                    used_fallback = True
 
-        # Player, goalkeeper & referee detection
-        det_res = player_detection_model(frame, imgsz=opts.player_imgsz, verbose=False)[0]
-        detections = sv.Detections.from_ultralytics(det_res)
-        players = detections[detections.class_id == pl_cls]
-        goalkeepers = detections[detections.class_id == gk_cls]
-        referees = detections[detections.class_id == ref_cls]
+                player_speed_estimator.transformer = transformer
+                if ball_speed_estimator is not None:
+                    ball_speed_estimator.transformer = transformer
 
-        # Global ByteTrack over outfield players
-        players = player_tracker.update_with_detections(players)
+            # Player, goalkeeper & referee detection
+            det_res = player_detection_model(frame, imgsz=opts.player_imgsz, verbose=False)[0]
+            detections = sv.Detections.from_ultralytics(det_res)
+            players = detections[detections.class_id == pl_cls]
+            goalkeepers = detections[detections.class_id == gk_cls]
+            referees = detections[detections.class_id == ref_cls]
 
-        # Team classification + temporal majority-vote smoothing
-        player_crops = get_crops(frame, players)
-        raw_preds = team_classifier.predict(player_crops) if len(player_crops) > 0 else np.array([], dtype=int)
+            # Global ByteTrack over outfield players
+            players = player_tracker.update_with_detections(players)
 
-        smoothed_teams: List[int] = []
-        raw_tracker_ids = [int(t) if t is not None else -1 for t in players.tracker_id]
-        for idx, tid in enumerate(raw_tracker_ids):
-            if idx < len(raw_preds):
-                smoothed_teams.append(team_tracker.update_team_prediction(tid, int(raw_preds[idx])))
-            else:
-                smoothed_teams.append(team_tracker.get_team(tid))
-        team_ids = np.array(smoothed_teams, dtype=int)
+            # Team classification + temporal majority-vote smoothing
+            player_crops = get_crops(frame, players)
+            raw_preds = team_classifier.predict(player_crops) if len(player_crops) > 0 else np.array([], dtype=int)
 
-        # Stable bounded 1..max_ids_per_team jersey IDs
-        if stable_allocator is not None and jersey_extractor is not None and len(players) > 0:
-            feats = jersey_extractor.extract(frame, players)
-            jersey_ids = stable_allocator.step(
-                frame_idx=frame_index,
-                players=players,
-                player_features=feats,
-                raw_team_ids=team_ids,
-                tracker_ids=raw_tracker_ids,
-            )
-        else:
-            jersey_ids = list(raw_tracker_ids)
-
-        # Goalkeeper team assignment (-2 for Team 0 GK, -3 for Team 1 GK) and Referees (-4)
-        gk_teams_binary = resolve_goalkeepers_team_id(players, team_ids, goalkeepers)
-        gk_team_ids = np.where(gk_teams_binary == 0, TEAM_A_GK_ID, TEAM_B_GK_ID).astype(int)
-        ref_team_ids = np.full(len(referees), REFEREE_ENTITY_ID, dtype=int)
-
-        goalkeepers.tracker_id = gk_team_ids.copy()
-        referees.tracker_id = ref_team_ids.copy()
-
-        players.data["team_id"] = team_ids
-        goalkeepers.data["team_id"] = gk_team_ids
-        referees.data["team_id"] = ref_team_ids
-
-        # Annotate ellipses and labels
-        merged = sv.Detections.merge([players, goalkeepers, referees])
-        player_colors = team_ids
-        gk_colors = np.where(gk_team_ids == TEAM_A_GK_ID, 2, 3).astype(int)
-        ref_colors = np.full(len(referees), 4, dtype=int)
-        color_lookup = np.concatenate([player_colors, gk_colors, ref_colors]).astype(int)
-
-        if len(merged) > 0:
-            annotated = annotators.ellipse.annotate(annotated, merged, custom_color_lookup=color_lookup)
-            labels = (
-                [str(j) for j in jersey_ids]
-                + ["GK"] * len(goalkeepers)
-                + ["REF"] * len(referees)
-            )
-            annotated = annotators.ellipse_label.annotate(
-                annotated, merged, labels=labels, custom_color_lookup=color_lookup
-            )
-
-        # Ball detection & Kalman tracking
-        ball_detections = sv.Detections.empty()
-        if use_ball and ball_slicer is not None and ball_tracker is not None and ball_annotator is not None:
-            ball_detections = detect_ball_with_slicer(frame, ball_slicer, ball_tracker)
-            if ball_data_extractor is not None:
-                ball_data_extractor.update(ball_detections, frame_index)
-            annotated = ball_annotator.annotate(annotated, ball_detections)
-
-        # 2D tactical radar overlay (reusing `transformer` with zero extra inference!)
-        if opts.show_radar and transformer is not None:
-            radar_img = render_radar(
-                merged,
-                transformer=transformer,
-                color_lookup=color_lookup,
-                ball_detections=ball_detections,
-                colors=opts.team_colors,
-                pitch_config=pitch_config,
-            )
-            annotated = overlay_radar(annotated, radar_img)
-
-        # Update physical metrics (speed, direction, cumulative distance)
-        if len(players) > 0:
-            player_anchors = players.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
+            smoothed_teams: List[int] = []
+            raw_tracker_ids = [int(t) if t is not None else -1 for t in players.tracker_id]
             for idx, tid in enumerate(raw_tracker_ids):
-                player_data_extractor.update(
-                    tid,
-                    (float(player_anchors[idx][0]), float(player_anchors[idx][1])),
-                    frame_index,
-                    team_id=int(team_ids[idx]),
+                if idx < len(raw_preds):
+                    smoothed_teams.append(team_tracker.update_team_prediction(tid, int(raw_preds[idx])))
+                else:
+                    smoothed_teams.append(team_tracker.get_team(tid))
+            team_ids = np.array(smoothed_teams, dtype=int)
+
+            # Stable bounded 1..max_ids_per_team jersey IDs
+            if stable_allocator is not None and jersey_extractor is not None and len(players) > 0:
+                feats = jersey_extractor.extract(frame, players)
+                jersey_ids = stable_allocator.step(
+                    frame_idx=frame_index,
+                    players=players,
+                    player_features=feats,
+                    raw_team_ids=team_ids,
+                    tracker_ids=raw_tracker_ids,
+                )
+            else:
+                jersey_ids = list(raw_tracker_ids)
+
+            # Capture sharpest full-body thumbnail per (team_id, stable_jersey_id)
+            if thumbs_dir is not None and len(players) > 0:
+                fh, fw = frame.shape[:2]
+                confs = getattr(players, "confidence", None)
+                for idx in range(len(players)):
+                    t_id = int(team_ids[idx])
+                    j_id = int(jersey_ids[idx])
+                    if t_id not in (0, 1) or j_id <= 0:
+                        continue
+                    x1, y1, x2, y2 = [float(v) for v in players.xyxy[idx]]
+                    bw, bh = x2 - x1, y2 - y1
+                    if bw < 14 or bh < 24:
+                        continue
+                    conf_val = float(confs[idx]) if confs is not None and idx < len(confs) else 1.0
+                    # Penalize boxes touching frame border so full-body crops win
+                    edge_pen = 0.4 if (x1 < 4 or y1 < 4 or x2 > fw - 4 or y2 > fh - 4) else 1.0
+                    score = bw * bh * conf_val * edge_pen
+                    prev = best_thumbs.get((t_id, j_id))
+                    if prev is None or score > prev[0]:
+                        pad_x, pad_y = bw * 0.15, bh * 0.12
+                        cx1 = max(0, int(x1 - pad_x))
+                        cy1 = max(0, int(y1 - pad_y))
+                        cx2 = min(fw, int(x2 + pad_x))
+                        cy2 = min(fh, int(y2 + pad_y))
+                        if cx2 > cx1 and cy2 > cy1:
+                            best_thumbs[(t_id, j_id)] = (score, frame[cy1:cy2, cx1:cx2].copy())
+
+            # Goalkeeper team assignment (-2 for Team 0 GK, -3 for Team 1 GK) and Referees (-4)
+            gk_teams_binary = resolve_goalkeepers_team_id(players, team_ids, goalkeepers)
+            gk_team_ids = np.where(gk_teams_binary == 0, TEAM_A_GK_ID, TEAM_B_GK_ID).astype(int)
+            ref_team_ids = np.full(len(referees), REFEREE_ENTITY_ID, dtype=int)
+
+            goalkeepers.tracker_id = gk_team_ids.copy()
+            referees.tracker_id = ref_team_ids.copy()
+
+            players.data["team_id"] = team_ids
+            goalkeepers.data["team_id"] = gk_team_ids
+            referees.data["team_id"] = ref_team_ids
+
+            # Annotate ellipses and labels
+            merged = sv.Detections.merge([players, goalkeepers, referees])
+            player_colors = team_ids
+            gk_colors = np.where(gk_team_ids == TEAM_A_GK_ID, 2, 3).astype(int)
+            ref_colors = np.full(len(referees), 4, dtype=int)
+            color_lookup = np.concatenate([player_colors, gk_colors, ref_colors]).astype(int)
+
+            if len(merged) > 0:
+                annotated = annotators.ellipse.annotate(annotated, merged, custom_color_lookup=color_lookup)
+                labels = (
+                    [str(j) for j in jersey_ids]
+                    + ["GK"] * len(goalkeepers)
+                    + ["REF"] * len(referees)
+                )
+                annotated = annotators.ellipse_label.annotate(
+                    annotated, merged, labels=labels, custom_color_lookup=color_lookup
                 )
 
-        if len(goalkeepers) > 0:
-            gk_anchors = goalkeepers.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
-            for idx, tid in enumerate(goalkeepers.tracker_id):
-                player_data_extractor.update(
-                    int(tid),
-                    (float(gk_anchors[idx][0]), float(gk_anchors[idx][1])),
-                    frame_index,
-                    team_id=int(gk_team_ids[idx]),
+            # Ball detection & Kalman tracking
+            ball_detections = sv.Detections.empty()
+            if use_ball and ball_slicer is not None and ball_tracker is not None and ball_annotator is not None:
+                ball_detections = detect_ball_with_slicer(frame, ball_slicer, ball_tracker)
+                if ball_data_extractor is not None:
+                    ball_data_extractor.update(ball_detections, frame_index)
+                annotated = ball_annotator.annotate(annotated, ball_detections)
+
+            # 2D tactical radar overlay (reusing `transformer` with zero extra inference!)
+            if opts.show_radar and transformer is not None:
+                radar_img = render_radar(
+                    merged,
+                    transformer=transformer,
+                    color_lookup=color_lookup,
+                    ball_detections=ball_detections,
+                    colors=opts.team_colors,
+                    pitch_config=pitch_config,
+                )
+                annotated = overlay_radar(annotated, radar_img)
+
+            # Update physical metrics (speed, direction, cumulative distance)
+            if len(players) > 0:
+                player_anchors = players.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
+                for idx, tid in enumerate(raw_tracker_ids):
+                    player_data_extractor.update(
+                        tid,
+                        (float(player_anchors[idx][0]), float(player_anchors[idx][1])),
+                        frame_index,
+                        team_id=int(team_ids[idx]),
+                    )
+
+            if len(goalkeepers) > 0:
+                gk_anchors = goalkeepers.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
+                for idx, tid in enumerate(goalkeepers.tracker_id):
+                    player_data_extractor.update(
+                        int(tid),
+                        (float(gk_anchors[idx][0]), float(gk_anchors[idx][1])),
+                        frame_index,
+                        team_id=int(gk_team_ids[idx]),
+                    )
+
+            tracked_players = sv.Detections.merge([players, goalkeepers])
+            merged_team_ids = np.concatenate([team_ids, gk_team_ids]).astype(int)
+            merged_tids = [int(t) for t in tracked_players.tracker_id]
+            frame_data = player_data_extractor.extract_frame_data(merged_tids, merged_team_ids.tolist())
+
+            # Attach stable jersey IDs for outfield players
+            for idx, tid in enumerate(raw_tracker_ids):
+                key = (int(team_ids[idx]), int(tid))
+                if key in frame_data:
+                    frame_data[key]["jersey_id"] = int(jersey_ids[idx])
+
+            # Include ball tracking state
+            if ball_data_extractor is not None:
+                frame_data[(BALL_ENTITY_ID, BALL_ENTITY_ID)] = ball_data_extractor.get_data()
+
+            if frame_index % max(1, opts.display_refresh_frames) == 0:
+                last_display_data = dict(frame_data)
+
+            if len(tracked_players) > 0:
+                annotated = draw_player_metrics_overlay(
+                    annotated, tracked_players, merged_team_ids, last_display_data, opts
                 )
 
-        tracked_players = sv.Detections.merge([players, goalkeepers])
-        merged_team_ids = np.concatenate([team_ids, gk_team_ids]).astype(int)
-        merged_tids = [int(t) for t in tracked_players.tracker_id]
-        frame_data = player_data_extractor.extract_frame_data(merged_tids, merged_team_ids.tolist())
+            if preview_path is not None:
+                now = time.perf_counter()
+                if (now - last_preview_ts) >= max(0.25, float(opts.preview_interval_sec)):
+                    _write_preview_frame(annotated, preview_path, max_width=opts.preview_width)
+                    last_preview_ts = now
 
-        # Attach stable jersey IDs for outfield players
-        for idx, tid in enumerate(raw_tracker_ids):
-            key = (int(team_ids[idx]), int(tid))
-            if key in frame_data:
-                frame_data[key]["jersey_id"] = int(jersey_ids[idx])
-
-        # Include ball tracking state
-        if ball_data_extractor is not None:
-            frame_data[(BALL_ENTITY_ID, BALL_ENTITY_ID)] = ball_data_extractor.get_data()
-
-        if frame_index % max(1, opts.display_refresh_frames) == 0:
-            last_display_data = dict(frame_data)
-
-        if len(tracked_players) > 0:
-            annotated = draw_player_metrics_overlay(
-                annotated, tracked_players, merged_team_ids, last_display_data, opts
+            _emit_progress(
+                progress_callback,
+                "processing_frames",
+                frame_index + 1,
+                max(frame_index + 1, expected_frames),
+                f"Processed frame {frame_index + 1}" + (f"/{expected_frames}" if expected_frames else ""),
             )
 
-        _emit_progress(
-            progress_callback,
-            "processing_frames",
-            frame_index + 1,
-            max(frame_index + 1, total_frames),
-            f"Processed frame {frame_index + 1}" + (f"/{total_frames}" if total_frames else ""),
-        )
-
-        yield annotated, frame_data, used_fallback
+            yield annotated, frame_data, used_fallback
+    finally:
+        if thumbs_dir is not None and best_thumbs:
+            _save_player_thumbnails(thumbs_dir, best_thumbs)
 
 
 def analyze_video(
@@ -435,6 +609,7 @@ def analyze_video(
     output_csv_name: str = "tracking_data.csv",
     progress_callback: Optional[ProgressCallback] = None,
     cancel_event: Optional[threading.Event] = None,
+    loaded_models: Optional[Dict[str, Any]] = None,
 ) -> AnalysisResult:
     """High-level entry point for running Sportation CV on a match video.
 
@@ -455,31 +630,59 @@ def analyze_video(
     opts = options or PipelineOptions()
     models = model_paths or ModelPaths.from_env()
     resolved_device = resolve_device(device)
+    cache = loaded_models if loaded_models is not None else {}
+
+    def _get_or_load(role: str, path: Optional[Path]) -> Any:
+        if path is None or not path.exists():
+            return None
+        key = (role, str(path.resolve()), resolved_device, bool(opts.prefer_tensorrt))
+        if key not in cache:
+            cache[key] = _load_yolo_model(path, resolved_device, prefer_tensorrt=opts.prefer_tensorrt)
+        return cache[key]
 
     _emit_progress(progress_callback, "loading_models", 0, 1, f"Loading models on {resolved_device}...")
-    player_model = _load_yolo_model(
-        models.player_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
-    )
+    player_model = _get_or_load("player", models.player_model)
+    if player_model is None:
+        raise FileNotFoundError(f"Player model not found: {models.player_model}")
 
-    pitch_model = None
-    if opts.homography_transform and models.pitch_model is not None and models.pitch_model.exists():
-        pitch_model = _load_yolo_model(
-            models.pitch_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
-        )
+    pitch_model = _get_or_load("pitch", models.pitch_model) if opts.homography_transform else None
+    ball_model = _get_or_load("ball", models.ball_model) if opts.ball_detection else None
 
-    ball_model = None
-    if opts.ball_detection and models.ball_model is not None and models.ball_model.exists():
-        ball_model = _load_yolo_model(
-            models.ball_model, resolved_device, prefer_tensorrt=opts.prefer_tensorrt
-        )
+    clip_key = ("clip", str(models.clip_model), resolved_device)
+    if clip_key not in cache and loaded_models is not None:
+        from transformers import AutoProcessor, CLIPVisionModel
+
+        clip_m = CLIPVisionModel.from_pretrained(models.clip_model).to(resolved_device)
+        clip_m.eval()
+        clip_p = AutoProcessor.from_pretrained(models.clip_model)
+        cache[clip_key] = (clip_m, clip_p)
+    shared_clip, shared_proc = cache.get(clip_key, (None, None))
 
     video_info = sv.VideoInfo.from_video_path(str(src_path))
+    source_fps = float(video_info.fps or 25.0)
+    stride = max(1, int(opts.stride))
+    effective_fps = source_fps / stride
+    _, _, expected_frames = _compute_frame_window(
+        total_frames=int(video_info.total_frames or 0),
+        source_fps=source_fps,
+        stride=stride,
+        start_sec=opts.start_sec,
+        end_sec=opts.end_sec,
+    )
+    out_video_info = sv.VideoInfo(
+        width=int(video_info.width),
+        height=int(video_info.height),
+        fps=effective_fps,
+        total_frames=expected_frames or None,
+    )
+
     target_video = (out_dir / output_video_name) if opts.save_video else None
     target_csv = (out_dir / output_csv_name) if opts.save_analytics_tracks else None
 
     rows: List[Dict[str, Any]] = []
     frames_processed = 0
     fallback_count = 0
+    team_assignment: Dict[str, Any] = {}
 
     stream = run_full_analysis_stream(
         source_video_path=src_path,
@@ -491,10 +694,13 @@ def analyze_video(
         clip_model_path=models.clip_model,
         progress_callback=progress_callback,
         cancel_event=cancel_event,
+        shared_clip_model=shared_clip,
+        shared_processor=shared_proc,
+        team_assignment_out=team_assignment,
     )
 
     if target_video is not None:
-        with sv.VideoSink(str(target_video), video_info) as sink:
+        with sv.VideoSink(str(target_video), out_video_info) as sink:
             for frame_idx, (annotated, frame_data, used_fallback) in enumerate(stream):
                 sink.write_frame(annotated)
                 frames_processed += 1
@@ -525,12 +731,15 @@ def analyze_video(
         mode=mode,
         device=resolved_device,
         total_frames_processed=frames_processed,
-        fps=float(video_info.fps or 25.0),
+        fps=effective_fps,
         width=int(video_info.width),
         height=int(video_info.height),
         elapsed_seconds=elapsed,
         csv_row_count=len(rows),
         homography_fallback_frames=fallback_count,
+        source_fps=source_fps,
+        stride=stride,
+        team_assignment=team_assignment or None,
     )
 
 

@@ -142,3 +142,45 @@ def test_demo_match_end_to_end_mapping_markers_and_qa(tmp_path: Path) -> None:
     # Path traversal protection
     bad_resp = client.get(f"/api/jobs/{job_id}/asset/../../job.json")
     assert bad_resp.status_code in (403, 404)
+
+    # Interactive endpoints: replay, timeline, events, heatmap, player profile
+    replay_resp = client.get(f"/api/jobs/{job_id}/replay")
+    assert replay_resp.status_code == 200
+    assert len(replay_resp.json()["frames"]) > 0
+
+    tl_resp = client.get(f"/api/jobs/{job_id}/timeline")
+    assert tl_resp.status_code == 200
+    assert len(tl_resp.json()["points"]) > 0
+
+    ev_resp = client.get(f"/api/jobs/{job_id}/events?type=pass")
+    assert ev_resp.status_code == 200
+    assert all(e["type"] == "pass" for e in ev_resp.json()["events"])
+
+    hm_resp = client.get(f"/api/jobs/{job_id}/heatmap?team=0&start=0&end=5")
+    assert hm_resp.status_code == 200
+    assert hm_resp.json()["samples"] > 0
+
+    prof_resp = client.get(f"/api/jobs/{job_id}/players/0/1")
+    assert prof_resp.status_code == 200
+    assert prof_resp.json()["player"]["player_id"] == 1
+
+    # Rename job
+    ren_resp = client.patch(f"/api/jobs/{job_id}", json={"title": "Renamed Friendly"})
+    assert ren_resp.status_code == 200
+    assert ren_resp.json()["job"]["title"] == "Renamed Friendly"
+
+    # Re-analyze ML without re-running CV (flip attack direction + rename team)
+    re_resp = client.post(
+        f"/api/jobs/{job_id}/reanalyze",
+        json={"team_0_name": "Updated Home", "team_0_attacks_right": False},
+    )
+    assert re_resp.status_code == 200
+    assert re_resp.json()["summary"]["teams"]["0"]["name"] == "Updated Home"
+    assert re_resp.json()["summary"]["attack_directions"]["team_0_attacks_right"] is False
+
+    # Swap teams preserves data & updates possession
+    orig_t0_poss = re_resp.json()["summary"]["teams"]["0"]["possession_pct"]
+    sw_resp = client.post(f"/api/jobs/{job_id}/swap-teams")
+    assert sw_resp.status_code == 200
+    new_t1_poss = sw_resp.json()["summary"]["teams"]["1"]["possession_pct"]
+    assert abs(orig_t0_poss - new_t1_poss) < 0.2

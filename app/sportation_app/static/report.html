@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sportation — Match Report</title>
+    <style>
+      :root {
+        --ink: #0f172a;
+        --muted: #475569;
+        --line: #cbd5e1;
+        --bg-soft: #f8fafc;
+        --accent: #2563eb;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, "Segoe UI", system-ui, sans-serif;
+        color: var(--ink);
+        background: #e2e8f0;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #111315;
+        color: #eef1f4;
+        padding: 12px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .toolbar button {
+        background: #528dff;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .page {
+        max-width: 960px;
+        margin: 22px auto;
+        background: #fff;
+        padding: 32px 36px;
+        border-radius: 10px;
+        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.12);
+      }
+      .report-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 14px;
+        margin-bottom: 20px;
+      }
+      .club-box { display: flex; align-items: center; gap: 14px; }
+      .club-box img { width: 52px; height: 52px; object-fit: contain; }
+      h1 { margin: 0 0 4px; font-size: 22px; }
+      h2 { margin: 22px 0 10px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+      .meta { color: var(--muted); font-size: 12px; }
+      .kpi-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .kpi {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+        background: var(--bg-soft);
+      }
+      .kpi .lbl { font-size: 11px; text-transform: uppercase; color: var(--muted); }
+      .kpi .val { font-size: 15px; font-weight: 700; margin-top: 4px; }
+      .charts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        page-break-inside: avoid;
+      }
+      .chart-box {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px;
+        text-align: center;
+      }
+      .chart-box img { width: 100%; height: 210px; object-fit: contain; background: #0f172a; border-radius: 6px; }
+      .chart-box .cap { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 6px; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+      th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+      th { background: var(--bg-soft); font-size: 11px; text-transform: uppercase; color: var(--muted); }
+      .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+      @media print {
+        body { background: #fff; }
+        .toolbar { display: none !important; }
+        .page { box-shadow: none; margin: 0; max-width: 100%; padding: 12mm; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <strong>Sportation Match Report — Print / Save as PDF</strong>
+      <button type="button" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    <div class="page" id="reportRoot">Loading match report...</div>
+    <script>
+      (async function () {
+        const parts = window.location.pathname.split("/").filter(Boolean);
+        const jobId = parts[parts.length - 1];
+        const [club, detail] = await Promise.all([
+          fetch("/api/club").then((r) => r.json()),
+          fetch(`/api/jobs/${jobId}`).then((r) => r.json()),
+        ]);
+        const job = detail.job;
+        const sum = detail.summary;
+        if (!sum) {
+          document.getElementById("reportRoot").textContent = "Match summary not ready yet.";
+          return;
+        }
+        const t0 = sum.teams["0"];
+        const t1 = sum.teams["1"];
+        const logoSrc = club.has_logo && club.logo_url ? club.logo_url : "/static/sportation-logo.png";
+
+        const chartKeys = [
+          ["heatmap_team_0", `${t0.name} — Heatmap`],
+          ["heatmap_team_1", `${t1.name} — Heatmap`],
+          ["passing_network_team_0", `${t0.name} — Passing Network`],
+          ["passing_network_team_1", `${t1.name} — Passing Network`],
+          ["average_positions", "Average Player Positions"],
+          ["pass_zone_distribution", "Passes by Pitch Third"],
+        ].filter(([k]) => sum.charts && sum.charts[k]);
+
+        const playersHtml = (sum.players || [])
+          .slice(0, 24)
+          .map((p) => {
+            const tm = sum.teams[String(p.team_id)] || { name: `Team ${p.team_id}`, color: "#64748b" };
+            const label = p.display_name
+              ? `#${p.roster_number || p.player_id} ${p.display_name}`
+              : `Tracker #${p.player_id}`;
+            return `<tr>
+              <td><span class="dot" style="background:${tm.color}"></span>${tm.name}</td>
+              <td><strong>${label}</strong></td>
+              <td>${p.running_distance_m} m</td>
+              <td>${p.avg_speed_kmh ?? "—"} / ${p.max_speed_kmh ?? "—"}</td>
+              <td>${p.sprint_count ?? 0} (${p.sprint_m ?? 0} m)</td>
+              <td>${p.successful_pass_count}/${p.pass_count} (${p.pass_accuracy_pct}%)</td>
+              <td>+${p.ball_gain} / -${p.ball_loss}</td>
+            </tr>`;
+          })
+          .join("");
+
+        document.getElementById("reportRoot").innerHTML = `
+          <div class="report-head">
+            <div class="club-box">
+              <img src="${logoSrc}" alt="Club Logo" />
+              <div>
+                <h1>${job.title}</h1>
+                <div class="meta">${club.club_name} • ${t0.name} vs ${t1.name} • ${new Date(job.created_at).toLocaleDateString()}</div>
+              </div>
+            </div>
+            <div class="meta" style="text-align:right">
+              <div><strong>Duration:</strong> ${sum.duration_seconds}s (${sum.total_frames} frames @ ${sum.fps} fps)</div>
+              <div><strong>Generated by:</strong> Sportation CV + ML</div>
+            </div>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi"><div class="lbl">Possession</div><div class="val">${t0.possession_pct}% — ${t1.possession_pct}%</div></div>
+            <div class="kpi"><div class="lbl">Running Distance</div><div class="val">${Math.round(t0.total_running_distance_m)} m vs ${Math.round(t1.total_running_distance_m)} m</div></div>
+            <div class="kpi"><div class="lbl">Pass Accuracy</div><div class="val">${t0.pass_accuracy_pct}% vs ${t1.pass_accuracy_pct}%</div></div>
+            <div class="kpi"><div class="lbl">Shots & Crosses</div><div class="val">${sum.events.shots} Shots • ${sum.events.crosses} Crosses</div></div>
+          </div>
+
+          <h2>Tactical Visuals</h2>
+          <div class="charts-grid">
+            ${chartKeys
+              .map(
+                ([k, cap]) =>
+                  `<div class="chart-box"><img src="/api/jobs/${jobId}/asset/${sum.charts[k]}" /><div class="cap">${cap}</div></div>`
+              )
+              .join("")}
+          </div>
+
+          <h2>Player Performance Summary</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Team</th><th>Player</th><th>Distance</th><th>Avg/Max km/h</th><th>Sprints</th><th>Passes</th><th>Gains/Losses</th>
+              </tr>
+            </thead>
+            <tbody>${playersHtml}</tbody>
+          </table>
+        `;
+      })();
+    </script>
+  </body>
+</html>

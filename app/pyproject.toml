@@ -28,7 +28,7 @@ where = ["."]
 include = ["sportation_app*"]
 
 [tool.setuptools.package-data]
-sportation_app = ["static/*"]
+sportation_app = ["static/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

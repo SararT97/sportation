@@ -10,6 +10,7 @@ from .config import (
     TEAM_B_ID,
     resolve_results_dir,
 )
+from .direction import detect_attack_directions, team_attacks_right_at_frame
 from .events import (
     analyze_pass_zones,
     classify_third_adjusted,
@@ -24,11 +25,20 @@ from .metrics import (
     calculate_possession_percentages,
     calculate_running_distances,
     compute_individual_player_stats,
+    compute_per_minute_distances,
     validate_tracking_dataframe,
 )
 from .pipeline import MLAnalysisResult, analyze_match_csv
 from .rag import SeasonRAGIndex, answer_match_question_llm, answer_match_question_local
 from .sample_data import generate_sample_match_csv, generate_sample_match_dataframe
+from .tactics import (
+    build_events_payload,
+    build_pass_network_payload,
+    build_replay_payload,
+    compute_heatmap_grid,
+    compute_team_shape_for_frame,
+    compute_timeline_payload,
+)
 from .tracking import (
     IDTracker,
     RealTimeCSVProcessor,
@@ -54,11 +64,19 @@ __all__ = [
     "analyze_pass_zones",
     "answer_match_question_llm",
     "answer_match_question_local",
+    "build_events_payload",
+    "build_pass_network_payload",
+    "build_replay_payload",
     "calculate_possession_percentages",
     "calculate_running_distances",
     "classify_third_adjusted",
     "compute_ball_speed",
+    "compute_heatmap_grid",
     "compute_individual_player_stats",
+    "compute_per_minute_distances",
+    "compute_team_shape_for_frame",
+    "compute_timeline_payload",
+    "detect_attack_directions",
     "detect_passes",
     "detect_shots_and_crosses",
     "encode_team1_ids",
@@ -71,5 +89,6 @@ __all__ = [
     "resolve_results_dir",
     "run_stabilization_pipeline",
     "smooth_player_data",
+    "team_attacks_right_at_frame",
     "validate_tracking_dataframe",
 ]

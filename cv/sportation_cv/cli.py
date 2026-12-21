@@ -35,6 +35,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--ball-model", type=Path, default=None, help="Custom ball YOLO .pt path.")
     p_analyze.add_argument("--device", default="auto", help="Compute device: auto, cuda, mps, or cpu.")
     p_analyze.add_argument("--stride", type=int, default=1, help="Process every N-th frame (default: 1).")
+    p_analyze.add_argument("--start-sec", type=float, default=0.0, help="Start time in seconds (default: 0).")
+    p_analyze.add_argument("--end-sec", type=float, default=None, help="Optional end time in seconds.")
     p_analyze.add_argument("--crop-stride", type=int, default=60, help="Frame stride for team clustering crops.")
     p_analyze.add_argument("--no-ball", action="store_true", help="Disable ball detection & tracking.")
     p_analyze.add_argument("--no-homography", action="store_true", help="Disable pitch homography projection.")
@@ -162,6 +164,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         save_video=not args.no_video,
         save_analytics_tracks=not args.no_csv,
         stride=max(1, args.stride),
+        start_sec=max(0.0, args.start_sec),
+        end_sec=args.end_sec,
         crop_stride=max(1, args.crop_stride),
     )
 
