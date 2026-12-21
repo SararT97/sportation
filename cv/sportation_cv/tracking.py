@@ -397,3 +397,109 @@ class StableIDAllocator:
             raw_team_ids=raw_team_ids,
             tracker_ids=tracker_ids,
         )
+
+
+def _iou_matrix(boxes_a: np.ndarray, boxes_b: np.ndarray) -> np.ndarray:
+    """Compute pairwise IoU between two (N, 4) and (M, 4) xyxy arrays."""
+    if len(boxes_a) == 0 or len(boxes_b) == 0:
+        return np.zeros((len(boxes_a), len(boxes_b)), dtype=np.float32)
+    xa1 = np.maximum(boxes_a[:, None, 0], boxes_b[None, :, 0])
+    ya1 = np.maximum(boxes_a[:, None, 1], boxes_b[None, :, 1])
+    xa2 = np.minimum(boxes_a[:, None, 2], boxes_b[None, :, 2])
+    ya2 = np.minimum(boxes_a[:, None, 3], boxes_b[None, :, 3])
+    inter = np.maximum(0.0, xa2 - xa1) * np.maximum(0.0, ya2 - ya1)
+    area_a = np.maximum(0.0, boxes_a[:, 2] - boxes_a[:, 0]) * np.maximum(
+        0.0, boxes_a[:, 3] - boxes_a[:, 1]
+    )
+    area_b = np.maximum(0.0, boxes_b[:, 2] - boxes_b[:, 0]) * np.maximum(
+        0.0, boxes_b[:, 3] - boxes_b[:, 1]
+    )
+    union = area_a[:, None] + area_b[None, :] - inter + 1e-6
+    return (inter / union).astype(np.float32)
+
+
+class FallbackIOUTracker:
+    """Version-independent IoU + Hungarian tracker used when `sv.ByteTrack` is unavailable."""
+
+    def __init__(self, lost_track_buffer: int = 120, iou_threshold: float = 0.2) -> None:
+        self.lost_track_buffer = max(1, int(lost_track_buffer))
+        self.iou_threshold = float(iou_threshold)
+        self._next_id = 1
+        self._frame = 0
+        self._tracks: Dict[int, Dict[str, Any]] = {}
+
+    def update_with_detections(self, detections: Any) -> Any:
+        self._frame += 1
+        n = len(detections)
+        if n == 0:
+            self._prune()
+            detections.tracker_id = np.array([], dtype=int)
+            return detections
+
+        det_boxes = np.asarray(detections.xyxy, dtype=np.float32)
+        active_ids = list(self._tracks.keys())
+        assigned_ids = np.full((n,), -1, dtype=int)
+
+        if active_ids:
+            track_boxes = np.stack([self._tracks[tid]["box"] for tid in active_ids], axis=0)
+            ious = _iou_matrix(det_boxes, track_boxes)
+            cost = 1.0 - ious
+            try:
+                from scipy.optimize import linear_sum_assignment
+
+                rows, cols = linear_sum_assignment(cost)
+                for r, c in zip(rows, cols):
+                    if ious[r, c] >= self.iou_threshold:
+                        tid = active_ids[c]
+                        assigned_ids[r] = tid
+                        self._tracks[tid]["box"] = det_boxes[r]
+                        self._tracks[tid]["last_seen"] = self._frame
+            except ImportError:
+                used_cols: set[int] = set()
+                for r in range(n):
+                    c = int(np.argmax(ious[r]))
+                    if c not in used_cols and ious[r, c] >= self.iou_threshold:
+                        tid = active_ids[c]
+                        assigned_ids[r] = tid
+                        self._tracks[tid]["box"] = det_boxes[r]
+                        self._tracks[tid]["last_seen"] = self._frame
+                        used_cols.add(c)
+
+        for i in range(n):
+            if assigned_ids[i] == -1:
+                tid = self._next_id
+                self._next_id += 1
+                assigned_ids[i] = tid
+                self._tracks[tid] = {"box": det_boxes[i], "last_seen": self._frame}
+
+        self._prune()
+        detections.tracker_id = assigned_ids
+        return detections
+
+    def _prune(self) -> None:
+        stale = [
+            tid
+            for tid, state in self._tracks.items()
+            if (self._frame - state["last_seen"]) > self.lost_track_buffer
+        ]
+        for tid in stale:
+            del self._tracks[tid]
+
+
+def create_player_tracker(
+    fps: float = 25.0,
+    lost_track_buffer: int = 200,
+    minimum_matching_threshold: float = 0.9,
+    minimum_consecutive_frames: int = 5,
+) -> Any:
+    """Create `sv.ByteTrack` when available (supervision < 0.27), else `FallbackIOUTracker`."""
+    import supervision as sv
+
+    if hasattr(sv, "ByteTrack"):
+        return sv.ByteTrack(
+            lost_track_buffer=lost_track_buffer,
+            minimum_matching_threshold=minimum_matching_threshold,
+            frame_rate=int(round(fps)),
+            minimum_consecutive_frames=minimum_consecutive_frames,
+        )
+    return FallbackIOUTracker(lost_track_buffer=lost_track_buffer)

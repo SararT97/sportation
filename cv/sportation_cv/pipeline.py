@@ -49,6 +49,7 @@ from .tracking import (
     PlayerSpeedEstimator,
     StableIDAllocator,
     StableIDConfig,
+    create_player_tracker,
 )
 from .visualization import AnnotatorBundle, draw_player_metrics_overlay, overlay_radar, render_radar
 
@@ -188,10 +189,10 @@ def run_full_analysis_stream(
         )
 
     # 2) Initialize trackers and extractors
-    player_tracker = sv.ByteTrack(
+    player_tracker = create_player_tracker(
+        fps=fps,
         lost_track_buffer=200,
         minimum_matching_threshold=0.9,
-        frame_rate=int(round(fps)),
         minimum_consecutive_frames=5,
     )
     team_tracker = TeamTracker(window_size=20, confidence_threshold=0.6)

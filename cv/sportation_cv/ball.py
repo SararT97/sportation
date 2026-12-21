@@ -173,19 +173,23 @@ def build_ball_slicer(
     conf: float = 0.6,
     slice_wh: Tuple[int, int] = (640, 640),
 ) -> Any:
-    """Create a reusable InferenceSlicer for small-object ball detection."""
+    """Create a reusable InferenceSlicer compatible with both supervision <0.27 and >=0.27."""
+    import inspect
     import supervision as sv
 
     def callback(image_slice: np.ndarray) -> Any:
         result = ball_detection_model(image_slice, imgsz=imgsz, conf=conf, verbose=False)[0]
         return sv.Detections.from_ultralytics(result)
 
-    return sv.InferenceSlicer(
-        callback=callback,
-        slice_wh=slice_wh,
-        overlap_ratio_wh=None,
-        overlap_wh=(0, 0),
-    )
+    sig = inspect.signature(sv.InferenceSlicer.__init__)
+    kwargs: Dict[str, Any] = {
+        "callback": callback,
+        "slice_wh": slice_wh,
+        "overlap_wh": (0, 0),
+    }
+    if "overlap_ratio_wh" in sig.parameters:
+        kwargs["overlap_ratio_wh"] = None
+    return sv.InferenceSlicer(**kwargs)
 
 
 def detect_ball_with_slicer(

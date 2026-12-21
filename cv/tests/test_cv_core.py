@@ -24,6 +24,7 @@ from sportation_cv.pitch import (
 from sportation_cv.pipeline import TRACKING_CSV_COLUMNS, _append_csv_rows
 from sportation_cv.team import TeamTracker
 from sportation_cv.tracking import (
+    FallbackIOUTracker,
     PlayerDataExtractor,
     PlayerSpeedEstimator,
     StableIDAllocator,
@@ -151,3 +152,25 @@ def test_csv_export_matches_ml_schema_contract() -> None:
     assert rows[0]["tracker_id"] == 9
     assert rows[1]["team_id"] == BALL_ENTITY_ID
     assert rows[1]["tracker_id"] == BALL_ENTITY_ID
+
+
+def test_fallback_iou_tracker_preserves_ids_across_frames() -> None:
+    class _FakeDets:
+        def __init__(self, xyxy: np.ndarray) -> None:
+            self.xyxy = xyxy
+            self.tracker_id = None
+
+        def __len__(self) -> int:
+            return len(self.xyxy)
+
+    tracker = FallbackIOUTracker(lost_track_buffer=30, iou_threshold=0.2)
+    f1 = tracker.update_with_detections(
+        _FakeDets(np.array([[10, 10, 50, 100], [200, 20, 240, 110]], dtype=np.float32))
+    )
+    assert list(f1.tracker_id) == [1, 2]
+
+    # Slightly shifted boxes in reversed order must keep matching IDs [2, 1]
+    f2 = tracker.update_with_detections(
+        _FakeDets(np.array([[202, 21, 242, 111], [12, 11, 52, 101]], dtype=np.float32))
+    )
+    assert list(f2.tracker_id) == [2, 1]

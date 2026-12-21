@@ -37,15 +37,27 @@ class AnnotatorBundle:
         import supervision as sv
 
         palette = sv.ColorPalette.from_hex(colors or DEFAULT_COLORS)
-        return cls(
-            vertex_label=sv.VertexLabelAnnotator(
+        kp_palette = sv.ColorPalette.from_hex(pitch_config.colors)
+        try:
+            vertex_label = sv.VertexLabelAnnotator(
+                color=kp_palette,
+                text_color=sv.Color.from_hex("#FFFFFF"),
+                border_radius=1,
+                text_thickness=2,
+                text_scale=0.5,
+                text_padding=1,
+            )
+        except Exception:
+            vertex_label = sv.VertexLabelAnnotator(
                 color=[sv.Color.from_hex(c) for c in pitch_config.colors],
                 text_color=sv.Color.from_hex("#FFFFFF"),
                 border_radius=1,
                 text_thickness=2,
                 text_scale=0.5,
                 text_padding=1,
-            ),
+            )
+        return cls(
+            vertex_label=vertex_label,
             box=sv.BoxAnnotator(color=palette, thickness=2),
             box_label=sv.LabelAnnotator(
                 color=palette,

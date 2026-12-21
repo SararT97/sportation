@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import threading
 import traceback
 import uuid
@@ -15,6 +17,45 @@ from sportation_ml import (
     analyze_match_csv,
     generate_sample_match_csv,
 )
+
+
+def _transcode_video_for_browser(video_path: Path) -> None:
+    """Convert OpenCV mp4v output to browser-native H.264 + faststart when ffmpeg is installed."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not video_path.is_file():
+        return
+    tmp_out = video_path.with_suffix(".h264.mp4")
+    try:
+        proc = subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-i",
+                str(video_path),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                "-an",
+                str(tmp_out),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=600,
+        )
+        if proc.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 0:
+            tmp_out.replace(video_path)
+    except Exception:
+        pass
+    finally:
+        if tmp_out.exists():
+            tmp_out.unlink(missing_ok=True)
 
 
 def _utc_now_iso() -> str:
@@ -426,6 +467,15 @@ class JobManager:
                     progress_callback=_cv_cb,
                     cancel_event=cancel_ev,
                 )
+
+                if cv_res.output_video and cv_res.output_video.is_file():
+                    self._update_job(
+                        job_id,
+                        stage="encoding_video",
+                        progress_pct=81.0,
+                        message="Optimizing annotated video for browser playback (H.264)...",
+                    )
+                    _transcode_video_for_browser(cv_res.output_video)
 
                 self._update_job(
                     job_id,
