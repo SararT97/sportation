@@ -11,8 +11,8 @@
 - [x] Modular `sportation-ml` package (`ml/`) with running distances, possession, pass detection & zones, shot/cross detection, high-res vector pitch visualizations, offline/LLM Q&A, synthetic sample demo, CLI, and unit tests
 - [x] Local Web & Desktop **Sportation Match Analyzer (`app/`)** with Video/CSV/Demo modes, live progress, Club Logo & Squad Personalization Studio, Tracker ID → Player mapping, video markers, and EN/TR UI
 - [x] Effortless setup: Windows (`install.ps1` + `start_sportation.bat`), macOS/Linux (`install.sh` + `start.sh`), and CPU/GPU `Dockerfile` + `docker-compose.yml`
-- [ ] Publish trained `.pt` weights to GitHub Releases (`v0.1.0-models`)
-- [ ] Activate GitHub Branch Protection Rulesets and tag `v0.1.0`
+- [x] Publish trained `.pt` weights to GitHub Releases (`v0.1.0-models`)
+- [x] Activate GitHub Branch Protection Rulesets and security scanning
 
 ## Future Enhancements
 - [ ] Multi-match season dashboards and trend comparison across fixtures
