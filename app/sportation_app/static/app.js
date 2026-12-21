@@ -4,8 +4,20 @@ const I18N = {
   en: {
     nav_analyze: "New Match Analysis",
     nav_dashboard: "Match Dashboard",
+    nav_leagues: "Leagues & Archive",
     nav_club: "Club & Squad Studio",
     nav_models: "Models & System",
+    country_label: "Country",
+    league_label: "League",
+    season_label: "Season",
+    matchweek_label: "Matchweek / Round",
+    assign_league_btn: "🏷 League",
+    assign_league_title: "Assign Match to Country / League / Matchweek",
+    leagues_title: "Leagues & Match Archive",
+    leagues_sub: "Browse analyzed matches organized by country and league, inspect club averages across fixtures, or add custom leagues and teams.",
+    add_custom_btn: "+ Custom League / Team",
+    league_team_avgs: "Club Performance Averages (Analyzed Matches)",
+    league_matches_title: "Analyzed Matches",
     recent_matches: "Match Library",
     no_matches: "No analyzed matches yet.",
     quick_demo: "Run 1-Click Sample Demo",
@@ -84,8 +96,20 @@ const I18N = {
   tr: {
     nav_analyze: "Yeni Maç Analizi",
     nav_dashboard: "Maç Paneli",
+    nav_leagues: "Ligler & Arşiv",
     nav_club: "Kulüp & Kadro Stüdyosu",
     nav_models: "Modeller & Sistem",
+    country_label: "Ülke",
+    league_label: "Lig",
+    season_label: "Sezon",
+    matchweek_label: "Hafta / Tur",
+    assign_league_btn: "🏷 Lig Ata",
+    assign_league_title: "Maçı Ülke / Lig / Hafta Bilgisine Ata",
+    leagues_title: "Ligler & Maç Arşivi",
+    leagues_sub: "Analiz edilmiş maçları ülke ve lige göre inceleyin, takımların maç ortalamalarını görün veya özel lig/takım ekleyin.",
+    add_custom_btn: "+ Özel Lig / Takım",
+    league_team_avgs: "Takım Performans Ortalamaları (Analiz Edilen Maçlar)",
+    league_matches_title: "Analiz Edilen Maçlar",
     recent_matches: "Maç Kütüphanesi",
     no_matches: "Henüz analiz edilmiş maç yok.",
     quick_demo: "Tek Tıkla Örnek Maç Demosu",
@@ -186,9 +210,16 @@ const CHART_TITLES = {
 const state = {
   lang: localStorage.getItem("sportation_lang") || "en",
   clubProfile: null,
+  catalog: { countries: [] },
+  leagueTeamsCache: {}, // league_id -> teams[]
+  videoKitMode: { 0: "home", 1: "home" },
+  videoTitleTouched: false,
+  selectedArchiveLeagueId: null,
+  selectedArchiveData: null,
   selectedStudioTeamId: null,
   jobs: [],
   jobFilter: "all",
+  jobLeagueFilter: "all",
   jobSearch: "",
   activeJobId: null,
   activeJob: null,
@@ -313,6 +344,12 @@ async function applyHashRoute() {
     if (h === "models") loadModelStatus();
     return;
   }
+  const lm = h.match(/^leagues(?:\/([^/]+))?$/);
+  if (lm) {
+    switchView("leagues", false);
+    await loadLeaguesArchive(lm[1] || null);
+    return;
+  }
   const m = h.match(/^match\/([^/]+)(?:\/([^/]+))?$/);
   if (m) {
     const [, jid, tab] = m;
@@ -361,38 +398,309 @@ function syncSwatches() {
   if ($("swatch1")) $("swatch1").style.background = $("videoTeam1Color").value;
 }
 
-function renderTeamSelectors() {
-  const teams = state.clubProfile?.teams || [];
+// =========================================================================
+// Country -> League -> Team Catalog & Kit Clash Logic
+// =========================================================================
+async function loadCatalog() {
+  state.catalog = await api("/api/catalog");
+  populateCountrySelects();
+  populateCustomCatalogSelects();
+}
+
+function populateCountrySelects() {
+  const countries = state.catalog?.countries || [];
   const pairs = [
-    ["videoTeam0Select", "videoTeam0Name", "videoTeam0Color", 0],
-    ["videoTeam1Select", "videoTeam1Name", "videoTeam1Color", 1],
-    ["csvTeam0Select", "csvTeam0Name", "csvTeam0Color", 0],
-    ["csvTeam1Select", "csvTeam1Name", "csvTeam1Color", 1],
+    ["videoCountrySelect", "videoLeagueSelect", "video"],
+    ["csvCountrySelect", "csvLeagueSelect", "csv"],
+    ["assignCountrySelect", "assignLeagueSelect", "assign"],
   ];
-  pairs.forEach(([selId, nameId, colId, defaultIdx]) => {
-    const sel = $(selId);
-    sel.innerHTML = `<option value="">-- Custom --</option>`;
+
+  pairs.forEach(([cId, lId, mode]) => {
+    const cSel = $(cId);
+    if (!cSel) return;
+    const prevVal = cSel.value;
+    cSel.innerHTML = `<option value="">-- Select Country --</option>`;
+    countries.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = `${c.name} (${c.code})`;
+      cSel.appendChild(opt);
+    });
+    if (prevVal && countries.some((c) => c.id === prevVal)) {
+      cSel.value = prevVal;
+    } else if (mode === "video" && countries.some((c) => c.id === "eng")) {
+      cSel.value = "eng";
+    } else if (mode === "csv" && countries.some((c) => c.id === "eng")) {
+      cSel.value = "eng";
+    }
+    populateLeaguesForCountry(cId, lId, mode);
+  });
+}
+
+async function populateLeaguesForCountry(countrySelId, leagueSelId, mode, desiredLeagueId = null) {
+  const cid = $(countrySelId).value;
+  const lSel = $(leagueSelId);
+  const country = (state.catalog?.countries || []).find((c) => c.id === cid);
+  const leagues = country?.leagues || [];
+
+  lSel.innerHTML = `<option value="">-- Select League --</option>`;
+  leagues.forEach((lg) => {
+    const opt = document.createElement("option");
+    opt.value = lg.id;
+    opt.textContent = `${lg.name} (${lg.team_count})`;
+    lSel.appendChild(opt);
+  });
+
+  if (desiredLeagueId && leagues.some((lg) => lg.id === desiredLeagueId)) {
+    lSel.value = desiredLeagueId;
+  } else if (leagues.length && mode !== "assign") {
+    lSel.value = leagues[0].id;
+  }
+
+  if (mode === "video" || mode === "csv") {
+    await onLeagueSelected(mode, lSel.value);
+  }
+}
+
+async function fetchLeagueTeams(leagueId) {
+  if (!leagueId) return [];
+  if (!state.leagueTeamsCache[leagueId]) {
+    const data = await api(`/api/catalog/leagues/${leagueId}/teams`);
+    state.leagueTeamsCache[leagueId] = data.teams || [];
+  }
+  return state.leagueTeamsCache[leagueId];
+}
+
+async function onLeagueSelected(mode, leagueId) {
+  const teams = leagueId ? await fetchLeagueTeams(leagueId) : [];
+  const prefix = mode === "video" ? "video" : "csv";
+  const s0 = $(`${prefix}Team0Select`);
+  const s1 = $(`${prefix}Team1Select`);
+
+  [s0, s1].forEach((sel, idx) => {
+    sel.innerHTML = `<option value="">-- Custom / Manual --</option>`;
     teams.forEach((t) => {
       const opt = document.createElement("option");
       opt.value = t.id;
-      opt.textContent = t.name;
+      opt.textContent = `${t.name} (${t.short_name})`;
       sel.appendChild(opt);
     });
-    if (teams[defaultIdx]) {
-      sel.value = teams[defaultIdx].id;
-      $(nameId).value = teams[defaultIdx].name;
-      $(colId).value = teams[defaultIdx].color || "#528dff";
+    if (teams.length >= 2) {
+      sel.value = teams[idx].id;
+    } else if (teams.length === 1 && idx === 0) {
+      sel.value = teams[0].id;
     }
-    sel.onchange = () => {
-      const chosen = teams.find((t) => t.id === sel.value);
-      if (chosen) {
-        $(nameId).value = chosen.name;
-        $(colId).value = chosen.color || "#528dff";
-        syncSwatches();
-      }
-    };
   });
+
+  if (mode === "video") {
+    state.videoKitMode = { 0: "home", 1: "home" };
+    applyTeamSelection("video", 0, teams);
+    applyTeamSelection("video", 1, teams);
+    await checkVideoKitClash(teams);
+    autoFillMatchTitle("video");
+  } else {
+    applyTeamSelection("csv", 0, teams);
+    applyTeamSelection("csv", 1, teams);
+    autoFillMatchTitle("csv");
+  }
+}
+
+function applyTeamSelection(mode, slotIdx, teamsList) {
+  const prefix = mode === "video" ? "video" : "csv";
+  const sel = $(`${prefix}Team${slotIdx}Select`);
+  const chosen = (teamsList || []).find((t) => t.id === sel.value);
+  const idEl = $(`${prefix}Team${slotIdx}Id`);
+  const nameEl = $(`${prefix}Team${slotIdx}Name`);
+  const colEl = $(`${prefix}Team${slotIdx}Color`);
+
+  if (!chosen) {
+    if (idEl) idEl.value = "";
+    return;
+  }
+  if (idEl) idEl.value = chosen.id;
+  nameEl.value = chosen.name;
+  const kit = mode === "video" ? state.videoKitMode[slotIdx] : "home";
+  colEl.value = (kit === "away" ? chosen.away_color : chosen.home_color) || "#528dff";
+
+  if (mode === "video") {
+    $(`videoKit${slotIdx}Home`).classList.toggle("active", kit === "home");
+    $(`videoKit${slotIdx}Away`).classList.toggle("active", kit === "away");
+    syncSwatches();
+  }
+}
+
+async function checkVideoKitClash(teamsList) {
+  const notice = $("videoKitClashNotice");
+  if (!notice) return;
+  const colA = $("videoTeam0Color").value;
+  const colB = $("videoTeam1Color").value;
+  try {
+    const res = await api(
+      `/api/catalog/kit-clash?color_a=${encodeURIComponent(colA)}&color_b=${encodeURIComponent(colB)}`
+    );
+    if (res.clash && state.videoKitMode[1] === "home") {
+      const awayTeam = (teamsList || []).find((t) => t.id === $("videoTeam1Select").value);
+      if (awayTeam && awayTeam.away_color) {
+        state.videoKitMode[1] = "away";
+        applyTeamSelection("video", 1, teamsList);
+        notice.textContent =
+          state.lang === "tr"
+            ? `Forma rengi çakışması algılandı — ${awayTeam.name} için otomatik Deplasman Forması (${awayTeam.away_color}) seçildi.`
+            : `Kit color clash detected — automatically switched ${awayTeam.name} to Away Kit (${awayTeam.away_color}).`;
+        notice.classList.remove("hidden");
+        return;
+      }
+    }
+    notice.classList.add("hidden");
+  } catch {
+    notice.classList.add("hidden");
+  }
+}
+
+function autoFillMatchTitle(mode) {
+  const prefix = mode === "video" ? "video" : "csv";
+  if (mode === "video" && state.videoTitleTouched) return;
+  const t0 = $(`${prefix}Team0Name`).value.trim();
+  const t1 = $(`${prefix}Team1Name`).value.trim();
+  const wk = $(`${prefix}Matchweek`)?.value.trim();
+  if (t0 && t1) {
+    const titleEl = $(`${prefix}Title`);
+    if (titleEl) titleEl.value = wk ? `${t0} vs ${t1} — ${wk}` : `${t0} vs ${t1}`;
+  }
+}
+
+function populateCustomCatalogSelects() {
+  const countries = state.catalog?.countries || [];
+  const cSel = $("customLeagueCountry");
+  const lSel = $("customTeamLeague");
+  if (!cSel || !lSel) return;
+  cSel.innerHTML = "";
+  lSel.innerHTML = "";
+  countries.forEach((c) => {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = c.name;
+    cSel.appendChild(opt);
+    (c.leagues || []).forEach((lg) => {
+      const lOpt = document.createElement("option");
+      lOpt.value = lg.id;
+      lOpt.textContent = `${c.name} — ${lg.name}`;
+      lSel.appendChild(lOpt);
+    });
+  });
+  cSel.value = "custom";
+}
+
+function renderTeamSelectors() {
+  // Invalidate custom-club cache when Club Studio teams change
+  delete state.leagueTeamsCache["custom-club"];
+  if ($("videoLeagueSelect")?.value === "custom-club") onLeagueSelected("video", "custom-club");
   syncSwatches();
+}
+
+// =========================================================================
+// Leagues & Archive Hub (#/leagues)
+// =========================================================================
+async function loadLeaguesArchive(preferredLeagueId = null) {
+  const data = await api("/api/leagues/overview");
+  const leagues = data.leagues || [];
+  const grid = $("leagueCardsGrid");
+  grid.innerHTML = "";
+
+  if (!leagues.length) {
+    grid.innerHTML = `<div class="card empty-hint">No analyzed matches yet. Select a country & league in New Match Analysis to start building your archive.</div>`;
+    $("leagueDetailPanel").classList.add("hidden");
+    return;
+  }
+
+  if (preferredLeagueId) state.selectedArchiveLeagueId = preferredLeagueId;
+  if (!state.selectedArchiveLeagueId || !leagues.some((l) => l.league_id === state.selectedArchiveLeagueId)) {
+    state.selectedArchiveLeagueId = leagues[0].league_id;
+  }
+
+  leagues.forEach((lg) => {
+    const card = document.createElement("div");
+    card.className = `league-card ${lg.league_id === state.selectedArchiveLeagueId ? "active" : ""}`;
+    card.innerHTML = `
+      <div class="league-card-top">
+        <span class="meta-chip">${lg.country_name || "Archive"}</span>
+        <span class="status-badge">${lg.total_matches} ${lg.total_matches === 1 ? "match" : "matches"}</span>
+      </div>
+      <div class="league-card-name">${lg.league_name}</div>
+      <div class="hint-text" style="margin-top:4px">
+        ${lg.completed_matches} completed${lg.seasons?.length ? ` • ${lg.seasons.join(", ")}` : ""}
+      </div>
+    `;
+    card.onclick = () => {
+      state.selectedArchiveLeagueId = lg.league_id;
+      setRouteHash(`#/leagues/${lg.league_id}`);
+      loadLeaguesArchive(lg.league_id);
+    };
+    grid.appendChild(card);
+  });
+
+  await loadSelectedLeagueDetail(state.selectedArchiveLeagueId);
+}
+
+async function loadSelectedLeagueDetail(leagueId) {
+  const data = await api(`/api/leagues/${encodeURIComponent(leagueId)}/standings`);
+  state.selectedArchiveData = data;
+  $("leagueDetailPanel").classList.remove("hidden");
+  $("leagueDetailTitle").textContent = data.league_name;
+  $("leagueDetailSub").textContent = `${data.country_name ? `${data.country_name} • ` : ""}${data.matches.length} analyzed match(es)`;
+  renderSelectedLeagueBody();
+}
+
+function renderSelectedLeagueBody() {
+  const data = state.selectedArchiveData;
+  if (!data) return;
+  const q = ($("leagueTeamFilterInput")?.value || "").trim().toLowerCase();
+
+  const tbody = $("leagueStandingsBody");
+  tbody.innerHTML = "";
+  const stats = (data.team_stats || []).filter((s) => !q || s.name.toLowerCase().includes(q));
+  if (!stats.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint">No completed matches in this league yet.</td></tr>`;
+  } else {
+    stats.forEach((s) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><span class="team-dot" style="background:${s.color}"></span><strong>${s.name}</strong></td>
+        <td>${s.matches}</td>
+        <td><strong>${s.avg_possession_pct}%</strong></td>
+        <td>${Math.round(s.avg_running_distance_m)} m</td>
+        <td>${s.avg_pass_accuracy_pct}%</td>
+        <td>${s.successful_passes} / ${s.total_passes}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  const mGrid = $("leagueMatchesGrid");
+  mGrid.innerHTML = "";
+  const matches = (data.matches || []).filter(
+    (m) => !q || `${m.title} ${m.team_0_name} ${m.team_1_name} ${m.matchweek || ""}`.toLowerCase().includes(q)
+  );
+  matches.forEach((m) => {
+    const card = document.createElement("div");
+    card.className = "league-match-card";
+    const poster = m.has_poster
+      ? `<img class="league-match-poster" src="/api/jobs/${m.id}/poster.jpg" alt="" />`
+      : "";
+    card.innerHTML = `
+      ${poster}
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700;font-size:13px">${m.title}</div>
+        <div class="hint-text">
+          <span class="team-dot" style="background:${m.team_0_color}"></span>${m.team_0_name} vs
+          <span class="team-dot" style="background:${m.team_1_color}"></span>${m.team_1_name}
+        </div>
+        <div class="hint-text">${m.matchweek || ""}${m.season ? ` • ${m.season}` : ""} • ${m.status.toUpperCase()}</div>
+      </div>
+    `;
+    card.onclick = () => selectJob(m.id);
+    mGrid.appendChild(card);
+  });
 }
 
 function renderClubStudio() {
@@ -578,11 +886,48 @@ async function loadJobs() {
 
 function renderJobsSidebar() {
   const list = $("jobsList");
+  const lFilter = $("jobLeagueFilter");
+
+  // Rebuild league filter dropdown from active jobs
+  const leagueCounts = new Map();
+  state.jobs.forEach((j) => {
+    const lid = j.league_id || "uncategorized";
+    const label = j.league_name
+      ? `${j.country_name ? `${j.country_name} • ` : ""}${j.league_name}`
+      : state.lang === "tr"
+      ? "Kategorisiz"
+      : "Uncategorized";
+    const cur = leagueCounts.get(lid) || { label, count: 0 };
+    cur.count += 1;
+    leagueCounts.set(lid, cur);
+  });
+  if (lFilter) {
+    const prev = state.jobLeagueFilter;
+    lFilter.innerHTML = `<option value="all">${state.lang === "tr" ? "Tüm Ligler" : "All Leagues"} (${state.jobs.length})</option>`;
+    leagueCounts.forEach((info, lid) => {
+      const opt = document.createElement("option");
+      opt.value = lid;
+      opt.textContent = `${info.label} (${info.count})`;
+      lFilter.appendChild(opt);
+    });
+    if (prev === "all" || leagueCounts.has(prev)) lFilter.value = prev;
+    else state.jobLeagueFilter = "all";
+  }
+
   const q = state.jobSearch.trim().toLowerCase();
   const filtered = state.jobs.filter((j) => {
     if (state.jobFilter === "completed" && j.status !== "completed") return false;
     if (state.jobFilter === "running" && !["running", "queued"].includes(j.status)) return false;
-    if (q && !`${j.title} ${j.team_0_name} ${j.team_1_name}`.toLowerCase().includes(q)) return false;
+    const jLid = j.league_id || "uncategorized";
+    if (state.jobLeagueFilter !== "all" && jLid !== state.jobLeagueFilter) return false;
+    if (
+      q &&
+      !`${j.title} ${j.team_0_name} ${j.team_1_name} ${j.league_name || ""} ${j.matchweek || ""}`
+        .toLowerCase()
+        .includes(q)
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -590,32 +935,55 @@ function renderJobsSidebar() {
     list.innerHTML = `<div class="empty-hint">${(I18N[state.lang] || I18N.en).no_matches}</div>`;
     return;
   }
-  list.innerHTML = "";
-  filtered.forEach((job) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `job-item ${job.id === state.activeJobId ? "active" : ""}`;
-    let statusTxt = job.status;
-    if (job.status === "running") statusTxt = `${Math.round(job.progress_pct || 0)}%`;
-    else if (job.status === "queued" && job.queue_position) statusTxt = `Queue #${job.queue_position}`;
 
-    const posterHtml = job.has_poster
-      ? `<img class="job-poster" src="/api/jobs/${job.id}/poster.jpg" alt="" />`
-      : "";
-    btn.innerHTML = `
-      <div class="job-item-row">
-        ${posterHtml}
-        <div class="job-body">
-          <div class="job-item-title">${job.title}</div>
-          <div class="job-item-meta">
-            <span>${job.mode.toUpperCase()}</span>
-            <span>${statusTxt}</span>
+  // Group filtered matches by league
+  const groups = new Map();
+  filtered.forEach((job) => {
+    const lid = job.league_id || "uncategorized";
+    const label = job.league_name || (state.lang === "tr" ? "Kategorisiz" : "Uncategorized");
+    if (!groups.has(lid)) groups.set(lid, { label, jobs: [] });
+    groups.get(lid).jobs.push(job);
+  });
+
+  list.innerHTML = "";
+  groups.forEach((grp) => {
+    const det = document.createElement("details");
+    det.className = "league-group";
+    det.open = true;
+    det.innerHTML = `<summary><span>${grp.label}</span><span>${grp.jobs.length}</span></summary>`;
+    const wrap = document.createElement("div");
+    wrap.className = "league-group-items";
+
+    grp.jobs.forEach((job) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `job-item ${job.id === state.activeJobId ? "active" : ""}`;
+      let statusTxt = job.status;
+      if (job.status === "running") statusTxt = `${Math.round(job.progress_pct || 0)}%`;
+      else if (job.status === "queued" && job.queue_position) statusTxt = `Queue #${job.queue_position}`;
+
+      const posterHtml = job.has_poster
+        ? `<img class="job-poster" src="/api/jobs/${job.id}/poster.jpg" alt="" />`
+        : "";
+      const metaLeft = job.matchweek ? `${job.matchweek}` : job.mode.toUpperCase();
+      btn.innerHTML = `
+        <div class="job-item-row">
+          ${posterHtml}
+          <div class="job-body">
+            <div class="job-item-title">${job.title}</div>
+            <div class="job-item-meta">
+              <span>${metaLeft}</span>
+              <span>${statusTxt}</span>
+            </div>
           </div>
         </div>
-      </div>
-    `;
-    btn.onclick = () => selectJob(job.id);
-    list.appendChild(btn);
+      `;
+      btn.onclick = () => selectJob(job.id);
+      wrap.appendChild(btn);
+    });
+
+    det.appendChild(wrap);
+    list.appendChild(det);
   });
 }
 
@@ -691,6 +1059,16 @@ function renderDashboard() {
     job.status === "queued" && job.queue_position ? `QUEUED #${job.queue_position}` : job.status.toUpperCase();
   badge.className = `status-badge ${job.status}`;
   $("dashMetaLine").textContent = `${job.team_0_name} vs ${job.team_1_name} • ${new Date(job.created_at).toLocaleString()}`;
+
+  // League badge
+  const lgChip = $("dashLeagueChip");
+  if (job.league_name) {
+    const parts = [job.country_name, job.league_name, job.matchweek, job.season].filter(Boolean);
+    lgChip.textContent = parts.join(" • ");
+    lgChip.classList.remove("hidden");
+  } else {
+    lgChip.classList.add("hidden");
+  }
 
   // Attack direction chip
   const dirChip = $("dashDirectionChip");
@@ -1274,8 +1652,147 @@ function bindEvents() {
     btn.onclick = () => {
       switchView(btn.dataset.view);
       if (btn.dataset.view === "models") loadModelStatus();
+      if (btn.dataset.view === "leagues") loadLeaguesArchive();
     };
   });
+
+  // Country -> League -> Team cascading selectors (Video, CSV, Assign)
+  $("videoCountrySelect").onchange = () => populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video");
+  $("videoLeagueSelect").onchange = () => onLeagueSelected("video", $("videoLeagueSelect").value);
+  $("csvCountrySelect").onchange = () => populateLeaguesForCountry("csvCountrySelect", "csvLeagueSelect", "csv");
+  $("csvLeagueSelect").onchange = () => onLeagueSelected("csv", $("csvLeagueSelect").value);
+  $("assignCountrySelect").onchange = () => populateLeaguesForCountry("assignCountrySelect", "assignLeagueSelect", "assign");
+
+  ["video", "csv"].forEach((mode) => {
+    [0, 1].forEach((slotIdx) => {
+      $(`${mode}Team${slotIdx}Select`).onchange = async () => {
+        const lid = $(`${mode}LeagueSelect`).value;
+        const teams = await fetchLeagueTeams(lid);
+        if (mode === "video") state.videoKitMode[slotIdx] = "home";
+        applyTeamSelection(mode, slotIdx, teams);
+        if (mode === "video") await checkVideoKitClash(teams);
+        autoFillMatchTitle(mode);
+      };
+    });
+  });
+
+  // Home / Away Kit switches for Video form
+  [0, 1].forEach((slotIdx) => {
+    $(`videoKit${slotIdx}Home`).onclick = async () => {
+      state.videoKitMode[slotIdx] = "home";
+      const teams = await fetchLeagueTeams($("videoLeagueSelect").value);
+      applyTeamSelection("video", slotIdx, teams);
+    };
+    $(`videoKit${slotIdx}Away`).onclick = async () => {
+      state.videoKitMode[slotIdx] = "away";
+      const teams = await fetchLeagueTeams($("videoLeagueSelect").value);
+      applyTeamSelection("video", slotIdx, teams);
+    };
+  });
+  $("videoTitle").oninput = () => {
+    state.videoTitleTouched = Boolean($("videoTitle").value.trim());
+  };
+  $("videoMatchweek").oninput = () => autoFillMatchTitle("video");
+  $("csvMatchweek").oninput = () => autoFillMatchTitle("csv");
+
+  // Sidebar league filter
+  $("jobLeagueFilter").onchange = (e) => {
+    state.jobLeagueFilter = e.target.value;
+    renderJobsSidebar();
+  };
+
+  // Assign / Move Match League panel on Dashboard
+  $("assignLeagueBtn").onclick = () => {
+    if (!state.activeJob) return;
+    const panel = $("leagueAssignForm");
+    panel.classList.toggle("hidden");
+    if (!panel.classList.contains("hidden")) {
+      $("assignCountrySelect").value = state.activeJob.country_id || "eng";
+      populateLeaguesForCountry("assignCountrySelect", "assignLeagueSelect", "assign", state.activeJob.league_id || null);
+      $("assignSeasonInput").value = state.activeJob.season || "2025/26";
+      $("assignWeekInput").value = state.activeJob.matchweek || "";
+    }
+  };
+  $("closeLeagueAssignBtn").onclick = () => $("leagueAssignForm").classList.add("hidden");
+  $("leagueAssignForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.activeJobId) return;
+    const lid = $("assignLeagueSelect").value;
+    const resp = await api(`/api/jobs/${state.activeJobId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        country_id: $("assignCountrySelect").value || null,
+        league_id: lid || null,
+        clear_league: !lid,
+        season: $("assignSeasonInput").value,
+        matchweek: $("assignWeekInput").value,
+      }),
+    });
+    state.activeJob = resp.job;
+    $("leagueAssignForm").classList.add("hidden");
+    renderDashboard();
+    await loadJobs();
+    showToast("League assignment saved!");
+  };
+
+  // Leagues & Archive view controls + Custom League/Team forms
+  $("toggleCustomCatalogBtn").onclick = () => $("customCatalogPanel").classList.toggle("hidden");
+  $("leagueTeamFilterInput").oninput = renderSelectedLeagueBody;
+  $("newMatchInLeagueBtn").onclick = async () => {
+    const lid = state.selectedArchiveLeagueId;
+    switchView("analyze");
+    if (lid && lid !== "uncategorized") {
+      const lg = await api(`/api/catalog/leagues/${encodeURIComponent(lid)}/teams`).catch(() => null);
+      if (lg) {
+        $("videoCountrySelect").value = lg.country_id;
+        await populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video", lg.id);
+      }
+    }
+  };
+  $("addCustomLeagueForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const resp = await api("/api/catalog/leagues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          country_id: $("customLeagueCountry").value,
+          name: $("customLeagueName").value,
+        }),
+      });
+      state.catalog = resp.catalog;
+      $("customLeagueName").value = "";
+      populateCountrySelects();
+      populateCustomCatalogSelects();
+      showToast(`Created league: ${resp.league.name}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  $("addCustomTeamForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const lid = $("customTeamLeague").value;
+    try {
+      const resp = await api(`/api/catalog/leagues/${encodeURIComponent(lid)}/teams`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: $("customTeamName").value,
+          short_name: $("customTeamShort").value || null,
+          home_color: $("customTeamHomeColor").value,
+          away_color: $("customTeamAwayColor").value,
+        }),
+      });
+      delete state.leagueTeamsCache[lid];
+      $("customTeamName").value = "";
+      $("customTeamShort").value = "";
+      await loadCatalog();
+      showToast(`Added team: ${resp.team.name}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
 
   // Match library search & filter
   $("jobSearchInput").oninput = (e) => {
@@ -1385,21 +1902,30 @@ function bindEvents() {
   setupDropzone("videoDropzone", "videoFileInput", "videoFileLabel", (file) => previewBrowserVideoFile(file));
   setupDropzone("csvDropzone", "csvFileInput", "csvFileLabel");
 
-  // 1-Click Sample Demo
+  // 1-Click Sample Demo (inherits currently selected league & teams!)
   const runDemo = async () => {
     try {
-      const teams = state.clubProfile?.teams || [];
-      const t0 = teams[0] || { name: "My Club", color: "#528dff" };
-      const t1 = teams[1] || { name: "Opponent FC", color: "#ed8996" };
+      const lid = $("videoLeagueSelect")?.value || null;
+      const cid = $("videoCountrySelect")?.value || null;
+      const t0Name = $("videoTeam0Name")?.value?.trim() || "My Club";
+      const t1Name = $("videoTeam1Name")?.value?.trim() || "Opponent FC";
+      const t0Col = $("videoTeam0Color")?.value || "#528dff";
+      const t1Col = $("videoTeam1Color")?.value || "#ed8996";
       const resp = await api("/api/jobs/demo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: `${t0.name} vs ${t1.name} (Sample Demo)`,
-          team_0_name: t0.name,
-          team_1_name: t1.name,
-          team_0_color: t0.color || "#528dff",
-          team_1_color: t1.color || "#ed8996",
+          title: `${t0Name} vs ${t1Name} (Sample Demo)`,
+          team_0_name: t0Name,
+          team_1_name: t1Name,
+          team_0_color: t0Col,
+          team_1_color: t1Col,
+          country_id: cid || null,
+          league_id: lid || null,
+          season: $("videoSeason")?.value || "2025/26",
+          matchweek: $("videoMatchweek")?.value || "Demo",
+          team_0_id: $("videoTeam0Id")?.value || null,
+          team_1_id: $("videoTeam1Id")?.value || null,
           num_frames: 450,
         }),
       });
@@ -1858,7 +2384,7 @@ function setupDropzone(zoneId, inputId, labelId, onFile) {
 async function init() {
   applyLanguage(state.lang);
   bindEvents();
-  await Promise.all([loadClubProfile(), loadJobs(), loadModelStatus()]);
+  await Promise.all([loadClubProfile(), loadCatalog(), loadJobs(), loadModelStatus()]);
   await applyHashRoute();
 }
 

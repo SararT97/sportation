@@ -36,6 +36,10 @@
             <span class="nav-dot"></span>
             <span data-i18n="nav_dashboard">Match Dashboard</span>
           </button>
+          <button type="button" class="nav-btn" data-view="leagues" id="navLeaguesBtn">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_leagues">Leagues &amp; Archive</span>
+          </button>
           <button type="button" class="nav-btn" data-view="club">
             <span class="nav-dot"></span>
             <span data-i18n="nav_club">Club &amp; Squad Studio</span>
@@ -53,7 +57,10 @@
             <button type="button" class="icon-btn" id="refreshJobsBtn" title="Refresh">↻</button>
           </div>
           <div class="library-controls">
-            <input type="text" id="jobSearchInput" class="lib-search" placeholder="Search matches..." />
+            <input type="text" id="jobSearchInput" class="lib-search" placeholder="Search club, league, week..." />
+            <select id="jobLeagueFilter" class="lib-select">
+              <option value="all">All Leagues</option>
+            </select>
             <div class="lib-filters">
               <button type="button" class="pill-btn active" data-job-filter="all">All</button>
               <button type="button" class="pill-btn" data-job-filter="completed">Done</button>
@@ -135,15 +142,41 @@
               <div class="hint-text hidden" id="videoProbeMeta"></div>
             </div>
 
-            <!-- Step 2: Teams & Interactive Jersey Color Picker -->
+            <!-- Step 2: Country, League & Teams + Jersey Color Matching -->
             <div class="wizard-step">
               <div class="wizard-step-head">
                 <span class="step-num">2</span>
-                <strong data-i18n="wiz_step2">Teams &amp; Jersey Color Matching</strong>
+                <strong data-i18n="wiz_step2">Country, League &amp; Teams</strong>
               </div>
+              <div class="form-row four-col" style="margin-bottom: 12px">
+                <div class="field">
+                  <label data-i18n="country_label">Country</label>
+                  <select id="videoCountrySelect" name="country_id"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="league_label">League</label>
+                  <select id="videoLeagueSelect" name="league_id"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="season_label">Season</label>
+                  <input type="text" id="videoSeason" name="season" value="2025/26" placeholder="2025/26" />
+                </div>
+                <div class="field">
+                  <label data-i18n="matchweek_label">Matchweek / Round</label>
+                  <input type="text" id="videoMatchweek" name="matchweek" placeholder="e.g. Week 12" />
+                </div>
+              </div>
+              <input type="hidden" name="team_0_id" id="videoTeam0Id" />
+              <input type="hidden" name="team_1_id" id="videoTeam1Id" />
               <div class="form-row two-col">
                 <div class="field">
-                  <label data-i18n="team_a_label">Team A (Home)</label>
+                  <div class="label-with-kits">
+                    <label data-i18n="team_a_label">Home Team (Team A)</label>
+                    <div class="kit-switch">
+                      <button type="button" class="pill-btn active" id="videoKit0Home">Home Kit</button>
+                      <button type="button" class="pill-btn" id="videoKit0Away">Away Kit</button>
+                    </div>
+                  </div>
                   <div class="team-picker-row">
                     <select id="videoTeam0Select"></select>
                     <input type="text" name="team_0_name" id="videoTeam0Name" value="My Club" />
@@ -151,7 +184,13 @@
                   </div>
                 </div>
                 <div class="field">
-                  <label data-i18n="team_b_label">Team B (Away)</label>
+                  <div class="label-with-kits">
+                    <label data-i18n="team_b_label">Away Team (Team B)</label>
+                    <div class="kit-switch">
+                      <button type="button" class="pill-btn active" id="videoKit1Home">Home Kit</button>
+                      <button type="button" class="pill-btn" id="videoKit1Away">Away Kit</button>
+                    </div>
+                  </div>
                   <div class="team-picker-row">
                     <select id="videoTeam1Select"></select>
                     <input type="text" name="team_1_name" id="videoTeam1Name" value="Opponent FC" />
@@ -159,6 +198,7 @@
                   </div>
                 </div>
               </div>
+              <div class="clash-notice hidden" id="videoKitClashNotice"></div>
 
               <!-- Click-to-pick jersey color canvas -->
               <div class="eyedropper-box hidden" id="eyedropperBox">
@@ -266,10 +306,31 @@
 
           <!-- CSV Fast Analysis Form -->
           <form class="card form-grid hidden" id="csvForm">
+            <div class="form-row four-col">
+              <div class="field">
+                <label data-i18n="country_label">Country</label>
+                <select id="csvCountrySelect" name="country_id"></select>
+              </div>
+              <div class="field">
+                <label data-i18n="league_label">League</label>
+                <select id="csvLeagueSelect" name="league_id"></select>
+              </div>
+              <div class="field">
+                <label data-i18n="season_label">Season</label>
+                <input type="text" id="csvSeason" name="season" value="2025/26" />
+              </div>
+              <div class="field">
+                <label data-i18n="matchweek_label">Matchweek</label>
+                <input type="text" id="csvMatchweek" name="matchweek" placeholder="e.g. Week 12" />
+              </div>
+            </div>
+            <input type="hidden" name="team_0_id" id="csvTeam0Id" />
+            <input type="hidden" name="team_1_id" id="csvTeam1Id" />
+
             <div class="form-row two-col">
               <div class="field">
                 <label data-i18n="match_title">Match Title</label>
-                <input type="text" name="title" placeholder="e.g. Tracking CSV Analysis" value="Tracking CSV Match" />
+                <input type="text" name="title" id="csvTitle" placeholder="e.g. Liverpool vs Manchester City" value="Tracking CSV Match" />
               </div>
               <div class="field">
                 <label>FPS</label>
@@ -339,6 +400,7 @@
                 <div class="match-badges">
                   <span class="status-badge" id="dashStatusBadge">COMPLETED</span>
                   <span class="meta-chip" id="dashModeChip">DEMO</span>
+                  <span class="meta-chip league-chip hidden" id="dashLeagueChip"></span>
                   <span class="meta-chip hidden" id="dashDirectionChip"></span>
                 </div>
                 <div class="title-edit-row">
@@ -348,6 +410,7 @@
                 <p class="subtitle" id="dashMetaLine"></p>
               </div>
               <div class="header-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="assignLeagueBtn" data-i18n="assign_league_btn">🏷 League</button>
                 <button type="button" class="btn btn-secondary btn-sm hidden" id="swapTeamsBtn" data-i18n="swap_teams">⇄ Swap Teams</button>
                 <button type="button" class="btn btn-secondary btn-sm hidden" id="flipDirBtn" data-i18n="flip_dir">⇆ Flip Direction</button>
                 <button type="button" class="btn btn-secondary btn-sm hidden" id="reanalyzeToggleBtn" data-i18n="reanalyze_btn">⚙ Edit &amp; Re-run ML</button>
@@ -357,6 +420,35 @@
                 <button type="button" class="btn btn-danger btn-sm" id="deleteJobBtn" data-i18n="delete_match">Delete</button>
               </div>
             </header>
+
+            <!-- Inline Assign / Move League Panel -->
+            <form class="card reanalyze-panel hidden" id="leagueAssignForm">
+              <div class="reanalyze-head">
+                <strong data-i18n="assign_league_title">Assign Match to Country / League / Matchweek</strong>
+                <button type="button" class="icon-btn" id="closeLeagueAssignBtn">✕</button>
+              </div>
+              <div class="form-row four-col">
+                <div class="field">
+                  <label data-i18n="country_label">Country</label>
+                  <select id="assignCountrySelect"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="league_label">League</label>
+                  <select id="assignLeagueSelect"></select>
+                </div>
+                <div class="field">
+                  <label data-i18n="season_label">Season</label>
+                  <input type="text" id="assignSeasonInput" placeholder="2025/26" />
+                </div>
+                <div class="field">
+                  <label data-i18n="matchweek_label">Matchweek</label>
+                  <input type="text" id="assignWeekInput" placeholder="Week 12" />
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top: 10px">
+                <button type="submit" class="btn btn-primary btn-sm">Save League Assignment</button>
+              </div>
+            </form>
 
             <!-- Inline Quick ML Re-analyze Panel (no CV re-run!) -->
             <form class="card reanalyze-panel hidden" id="reanalyzeForm">
@@ -695,6 +787,112 @@
                   <button type="submit" class="btn btn-primary">Ask</button>
                 </form>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2B: LEAGUES & ARCHIVE HUB -->
+        <section class="view" id="view-leagues">
+          <header class="page-header">
+            <div>
+              <h1 data-i18n="leagues_title">Leagues &amp; Match Archive</h1>
+              <p class="subtitle" data-i18n="leagues_sub">
+                Browse analyzed matches organized by country and league, inspect club averages across fixtures, or add custom leagues and teams.
+              </p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="toggleCustomCatalogBtn" data-i18n="add_custom_btn">
+              + Custom League / Team
+            </button>
+          </header>
+
+          <!-- Add Custom League or Team Panel -->
+          <div class="card hidden" id="customCatalogPanel">
+            <div class="two-col-layout">
+              <form id="addCustomLeagueForm" class="form-grid">
+                <h3 style="margin:0">Add Custom League</h3>
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label>Country</label>
+                    <select id="customLeagueCountry"></select>
+                  </div>
+                  <div class="field">
+                    <label>League Name</label>
+                    <input type="text" id="customLeagueName" placeholder="e.g. U19 Super League" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">+ Create League</button>
+              </form>
+              <form id="addCustomTeamForm" class="form-grid">
+                <h3 style="margin:0">Add Team to Any League</h3>
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label>Target League</label>
+                    <select id="customTeamLeague"></select>
+                  </div>
+                  <div class="field">
+                    <label>Team Name</label>
+                    <input type="text" id="customTeamName" placeholder="e.g. Anadolu FC" required />
+                  </div>
+                </div>
+                <div class="form-row three-col">
+                  <div class="field">
+                    <label>Short Code</label>
+                    <input type="text" id="customTeamShort" maxlength="5" placeholder="ANA" />
+                  </div>
+                  <div class="field">
+                    <label>Home Kit</label>
+                    <input type="color" id="customTeamHomeColor" value="#2563eb" />
+                  </div>
+                  <div class="field">
+                    <label>Away Kit</label>
+                    <input type="color" id="customTeamAwayColor" value="#f8fafc" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-teal btn-sm">+ Add Team</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Active League Cards -->
+          <div class="league-cards-grid" id="leagueCardsGrid"></div>
+
+          <!-- Selected League Detail (Matches + Aggregated Club Stats) -->
+          <div class="card hidden" id="leagueDetailPanel">
+            <div class="card-head-row">
+              <div>
+                <h2 id="leagueDetailTitle" style="margin:0">League Name</h2>
+                <div class="subtitle" id="leagueDetailSub"></div>
+              </div>
+              <div class="header-actions">
+                <input type="text" id="leagueTeamFilterInput" class="lib-search" placeholder="Filter club or week..." style="width:190px" />
+                <button type="button" class="btn btn-primary btn-sm" id="newMatchInLeagueBtn">
+                  + New Match in This League
+                </button>
+              </div>
+            </div>
+
+            <div style="margin-top: 14px">
+              <h3 data-i18n="league_team_avgs">Club Performance Averages (Analyzed Matches)</h3>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Club</th>
+                      <th>Matches</th>
+                      <th>Avg Possession</th>
+                      <th>Avg Distance</th>
+                      <th>Avg Pass Acc %</th>
+                      <th>Passes (Succ / Tot)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leagueStandingsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style="margin-top: 20px">
+              <h3 data-i18n="league_matches_title">Analyzed Matches</h3>
+              <div class="league-matches-grid" id="leagueMatchesGrid"></div>
             </div>
           </div>
         </section>

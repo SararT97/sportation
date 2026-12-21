@@ -1499,3 +1499,120 @@ input[type="color"] {
   cursor: pointer;
 }
 
+/* v0.3 Country -> League -> Team & Archive UI */
+.four-col {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.lib-select {
+  padding: 5px 8px !important;
+  font-size: 12px !important;
+}
+.league-group {
+  margin-bottom: 6px;
+}
+.league-group summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal);
+  padding: 5px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  list-style: none;
+}
+.league-group summary::-webkit-details-marker {
+  display: none;
+}
+.league-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 2px;
+}
+.label-with-kits {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.kit-switch {
+  display: flex;
+  gap: 4px;
+}
+.kit-switch .pill-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+}
+.clash-notice {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(237, 188, 108, 0.14);
+  border: 1px solid rgba(237, 188, 108, 0.4);
+  color: var(--amber);
+  font-size: 12px;
+}
+.league-chip {
+  background: rgba(82, 141, 255, 0.16) !important;
+  color: var(--blue) !important;
+}
+.league-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.league-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.league-card:hover,
+.league-card.active {
+  border-color: var(--club-primary);
+  transform: translateY(-1px);
+}
+.league-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.league-card-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+.league-matches-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.league-match-card {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.league-match-card:hover {
+  border-color: var(--club-primary);
+}
+.league-match-poster {
+  width: 68px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+

@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from sportation_ml import answer_match_question_llm
 
+from .catalog import LeagueCatalogStore, color_distance_lab, detect_kit_clash
 from .club_store import ClubStore
 from .config import AppSettings
 from .jobs import JobManager
@@ -55,6 +56,12 @@ class DemoJobRequest(BaseModel):
     team_0_color: str = "#528dff"
     team_1_color: str = "#ed8996"
     num_frames: int = Field(default=450, ge=60, le=3000)
+    country_id: Optional[str] = None
+    league_id: Optional[str] = None
+    season: Optional[str] = None
+    matchweek: Optional[str] = None
+    team_0_id: Optional[str] = None
+    team_1_id: Optional[str] = None
 
 
 class PlayerMappingPayload(BaseModel):
@@ -88,7 +95,25 @@ class ModelOptimizePayload(BaseModel):
 
 
 class RenameJobPayload(BaseModel):
-    title: str
+    title: Optional[str] = None
+    country_id: Optional[str] = None
+    league_id: Optional[str] = None
+    season: Optional[str] = None
+    matchweek: Optional[str] = None
+    clear_league: bool = False
+
+
+class CustomLeaguePayload(BaseModel):
+    country_id: str = "custom"
+    country_name: Optional[str] = None
+    name: str
+
+
+class CustomTeamPayload(BaseModel):
+    name: str
+    short_name: Optional[str] = None
+    home_color: str = "#528dff"
+    away_color: str = "#F8FAFC"
 
 
 class ReanalyzePayload(BaseModel):
@@ -239,6 +264,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     """Create and configure the Sportation Match Analyzer FastAPI application."""
     cfg = settings or AppSettings.from_env()
     club_store = ClubStore(cfg.club_dir)
+    catalog_store = LeagueCatalogStore(cfg.club_dir, club_store=club_store)
     job_manager = JobManager(cfg.jobs_dir, cfg.models_dir)
     model_download_state: Dict[str, Any] = {
         "running": False,
@@ -268,7 +294,91 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
 
     app.state.settings = cfg
     app.state.club_store = club_store
+    app.state.catalog_store = catalog_store
     app.state.job_manager = job_manager
+
+    def _resolve_league_meta(
+        country_id: Optional[str],
+        league_id: Optional[str],
+        season: Optional[str],
+        matchweek: Optional[str],
+        team_0_id: Optional[str] = None,
+        team_1_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        meta: Dict[str, Any] = {
+            "country_id": (country_id or "").strip() or None,
+            "country_name": None,
+            "league_id": (league_id or "").strip() or None,
+            "league_name": None,
+            "season": (season or "").strip()[:24] or None,
+            "matchweek": (matchweek or "").strip()[:32] or None,
+            "team_0_id": (team_0_id or "").strip() or None,
+            "team_1_id": (team_1_id or "").strip() or None,
+        }
+        if meta["league_id"]:
+            lg = catalog_store.find_league(meta["league_id"])
+            if lg:
+                meta["country_id"] = lg["country_id"]
+                meta["country_name"] = lg["country_name"]
+                meta["league_name"] = lg["name"]
+        return meta
+
+    # ------------------------------------------------------------------
+    # Country -> League -> Team Catalog & League Archive
+    # ------------------------------------------------------------------
+    @app.get("/api/catalog")
+    def get_catalog() -> Dict[str, Any]:
+        return catalog_store.get_catalog_overview()
+
+    @app.get("/api/catalog/leagues/{league_id}/teams")
+    def get_catalog_league_teams(league_id: str) -> Dict[str, Any]:
+        lg = catalog_store.find_league(league_id)
+        if not lg:
+            raise HTTPException(status_code=404, detail="League not found")
+        return lg
+
+    @app.post("/api/catalog/leagues")
+    def create_custom_league(payload: CustomLeaguePayload) -> Dict[str, Any]:
+        try:
+            lg = catalog_store.add_custom_league(
+                country_id=payload.country_id,
+                name=payload.name,
+                country_name=payload.country_name,
+            )
+            return {"league": lg, "catalog": catalog_store.get_catalog_overview()}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/catalog/leagues/{league_id}/teams")
+    def create_custom_team(league_id: str, payload: CustomTeamPayload) -> Dict[str, Any]:
+        try:
+            team = catalog_store.add_custom_team(
+                league_id=league_id,
+                name=payload.name,
+                short_name=payload.short_name,
+                home_color=payload.home_color,
+                away_color=payload.away_color,
+            )
+            return {"team": team, "league": catalog_store.find_league(league_id)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/catalog/kit-clash")
+    def check_kit_clash(color_a: str, color_b: str) -> Dict[str, Any]:
+        return {
+            "clash": detect_kit_clash(color_a, color_b),
+            "lab_distance": color_distance_lab(color_a, color_b),
+        }
+
+    @app.get("/api/leagues/overview")
+    def get_leagues_overview() -> Dict[str, Any]:
+        return {"leagues": job_manager.get_leagues_overview()}
+
+    @app.get("/api/leagues/{league_id}/standings")
+    def get_league_standings(league_id: str) -> Dict[str, Any]:
+        return job_manager.get_league_standings(league_id)
 
     # ------------------------------------------------------------------
     # System & Model Status
@@ -475,8 +585,20 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     # Match Analysis Jobs (Demo, CSV, Video)
     # ------------------------------------------------------------------
     @app.get("/api/jobs")
-    def list_jobs() -> Dict[str, Any]:
-        return {"jobs": job_manager.list_jobs()}
+    def list_jobs(
+        country: Optional[str] = None,
+        league: Optional[str] = None,
+        season: Optional[str] = None,
+        q: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return {
+            "jobs": job_manager.list_jobs(
+                country_id=country,
+                league_id=league,
+                season=season,
+                team_query=q,
+            )
+        }
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str) -> Dict[str, Any]:
@@ -487,6 +609,14 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
 
     @app.post("/api/jobs/demo")
     def create_demo_job(payload: DemoJobRequest) -> Dict[str, Any]:
+        meta = _resolve_league_meta(
+            payload.country_id,
+            payload.league_id,
+            payload.season,
+            payload.matchweek,
+            payload.team_0_id,
+            payload.team_1_id,
+        )
         job = job_manager.start_demo_job(
             title=payload.title,
             team_0_name=payload.team_0_name,
@@ -494,6 +624,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             team_0_color=payload.team_0_color,
             team_1_color=payload.team_1_color,
             num_frames=payload.num_frames,
+            league_meta=meta,
         )
         return {"job": job}
 
@@ -507,12 +638,19 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         team_1_color: str = Form("#ed8996"),
         fps: float = Form(25.0),
         stabilize_ids: bool = Form(False),
+        country_id: Optional[str] = Form(None),
+        league_id: Optional[str] = Form(None),
+        season: Optional[str] = Form(None),
+        matchweek: Optional[str] = Form(None),
+        team_0_id: Optional[str] = Form(None),
+        team_1_id: Optional[str] = Form(None),
     ) -> Dict[str, Any]:
         if not (file.filename or "").lower().endswith(".csv"):
             raise HTTPException(status_code=400, detail="Please upload a .csv tracking file.")
         data = await file.read()
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
+        meta = _resolve_league_meta(country_id, league_id, season, matchweek, team_0_id, team_1_id)
         job = job_manager.start_csv_job(
             csv_bytes=data,
             filename=file.filename or "tracking.csv",
@@ -523,6 +661,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             team_1_color=team_1_color,
             fps=fps,
             stabilize_ids=stabilize_ids,
+            league_meta=meta,
         )
         return {"job": job}
 
@@ -546,6 +685,12 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         player_model: Optional[str] = Form(None),
         pitch_model: Optional[str] = Form(None),
         ball_model: Optional[str] = Form(None),
+        country_id: Optional[str] = Form(None),
+        league_id: Optional[str] = Form(None),
+        season: Optional[str] = Form(None),
+        matchweek: Optional[str] = Form(None),
+        team_0_id: Optional[str] = Form(None),
+        team_1_id: Optional[str] = Form(None),
     ) -> Dict[str, Any]:
         if file is None and not (local_video_path and local_video_path.strip()):
             raise HTTPException(
@@ -573,6 +718,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             with open(src_video, "wb") as out:
                 shutil.copyfileobj(file.file, out)
 
+        meta = _resolve_league_meta(country_id, league_id, season, matchweek, team_0_id, team_1_id)
         try:
             job = job_manager.start_video_job(
                 video_path=src_video,
@@ -593,6 +739,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
                 pitch_model=pitch_model or None,
                 ball_model=ball_model or None,
                 job_id=job_id,
+                league_meta=meta,
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=507, detail=str(exc)) from exc
@@ -601,7 +748,23 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     @app.patch("/api/jobs/{job_id}")
     def rename_job(job_id: str, payload: RenameJobPayload) -> Dict[str, Any]:
         try:
-            return {"job": job_manager.rename_job(job_id, payload.title)}
+            meta = (
+                _resolve_league_meta(payload.country_id, payload.league_id, payload.season, payload.matchweek)
+                if payload.league_id
+                else {}
+            )
+            job = job_manager.update_job_metadata(
+                job_id=job_id,
+                title=payload.title,
+                country_id=meta.get("country_id", payload.country_id),
+                country_name=meta.get("country_name"),
+                league_id=meta.get("league_id", payload.league_id),
+                league_name=meta.get("league_name"),
+                season=payload.season,
+                matchweek=payload.matchweek,
+                clear_league=payload.clear_league,
+            )
+            return {"job": job}
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Job not found") from exc
         except ValueError as exc:

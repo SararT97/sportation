@@ -196,9 +196,31 @@ class JobManager:
         out["has_preview"] = (job_dir / "preview.jpg").is_file()
         return out
 
-    def list_jobs(self) -> List[Dict[str, Any]]:
+    def list_jobs(
+        self,
+        country_id: Optional[str] = None,
+        league_id: Optional[str] = None,
+        season: Optional[str] = None,
+        team_query: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         with self._lock:
             items = [self._attach_live_fields(j) for j in self._jobs.values()]
+        if country_id:
+            items = [j for j in items if (j.get("country_id") or "") == country_id]
+        if league_id:
+            if league_id == "uncategorized":
+                items = [j for j in items if not j.get("league_id")]
+            else:
+                items = [j for j in items if (j.get("league_id") or "") == league_id]
+        if season:
+            items = [j for j in items if (j.get("season") or "").lower() == season.strip().lower()]
+        if team_query:
+            q = team_query.strip().lower()
+            items = [
+                j
+                for j in items
+                if q in f"{j.get('title', '')} {j.get('team_0_name', '')} {j.get('team_1_name', '')}".lower()
+            ]
         return sorted(items, key=lambda x: x.get("created_at", ""), reverse=True)
 
     def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
@@ -224,13 +246,148 @@ class JobManager:
             return
 
     def rename_job(self, job_id: str, title: str) -> Dict[str, Any]:
-        clean = title.strip()[:100]
-        if not clean:
-            raise ValueError("Match title cannot be empty.")
+        return self.update_job_metadata(job_id, title=title)
+
+    def update_job_metadata(
+        self,
+        job_id: str,
+        title: Optional[str] = None,
+        country_id: Optional[str] = None,
+        country_name: Optional[str] = None,
+        league_id: Optional[str] = None,
+        league_name: Optional[str] = None,
+        season: Optional[str] = None,
+        matchweek: Optional[str] = None,
+        clear_league: bool = False,
+    ) -> Dict[str, Any]:
         with self._lock:
             if job_id not in self._jobs:
                 raise KeyError(job_id)
-        return self._update_job(job_id, title=clean)
+        updates: Dict[str, Any] = {}
+        if title is not None:
+            clean = title.strip()[:100]
+            if not clean:
+                raise ValueError("Match title cannot be empty.")
+            updates["title"] = clean
+        if clear_league:
+            updates["country_id"] = None
+            updates["country_name"] = None
+            updates["league_id"] = None
+            updates["league_name"] = None
+        else:
+            if country_id is not None:
+                updates["country_id"] = country_id.strip() or None
+            if country_name is not None:
+                updates["country_name"] = country_name.strip() or None
+            if league_id is not None:
+                updates["league_id"] = league_id.strip() or None
+            if league_name is not None:
+                updates["league_name"] = league_name.strip() or None
+        if season is not None:
+            updates["season"] = season.strip()[:24] or None
+        if matchweek is not None:
+            updates["matchweek"] = matchweek.strip()[:32] or None
+        return self._update_job(job_id, **updates) if updates else (self.get_job(job_id) or {})
+
+    def get_leagues_overview(self) -> List[Dict[str, Any]]:
+        """Group all stored matches by league for the League Archive hub."""
+        jobs = self.list_jobs()
+        buckets: Dict[str, Dict[str, Any]] = {}
+        for j in jobs:
+            lid = j.get("league_id") or "uncategorized"
+            entry = buckets.get(lid)
+            if entry is None:
+                entry = {
+                    "league_id": lid,
+                    "league_name": j.get("league_name") or ("Uncategorized" if lid == "uncategorized" else lid),
+                    "country_id": j.get("country_id"),
+                    "country_name": j.get("country_name") or ("Other" if lid == "uncategorized" else ""),
+                    "total_matches": 0,
+                    "completed_matches": 0,
+                    "latest_at": j.get("created_at", ""),
+                    "seasons": set(),
+                }
+                buckets[lid] = entry
+            entry["total_matches"] += 1
+            if j.get("status") == "completed":
+                entry["completed_matches"] += 1
+            if j.get("created_at", "") > entry["latest_at"]:
+                entry["latest_at"] = j.get("created_at", "")
+            if j.get("season"):
+                entry["seasons"].add(j["season"])
+
+        result = []
+        for entry in buckets.values():
+            entry["seasons"] = sorted(entry["seasons"], reverse=True)
+            result.append(entry)
+        result.sort(key=lambda x: (x["league_id"] == "uncategorized", -x["total_matches"], x["league_name"]))
+        return result
+
+    def get_league_standings(self, league_id: str) -> Dict[str, Any]:
+        """Aggregate team performance averages across all completed matches in `league_id`."""
+        matches = self.list_jobs(league_id=league_id)
+        team_acc: Dict[str, Dict[str, Any]] = {}
+
+        for j in matches:
+            if j.get("status") != "completed":
+                continue
+            summary = self.get_summary(j["id"])
+            if not summary:
+                continue
+            teams_dict = summary.get("teams", {})
+            for idx_str in ("0", "1"):
+                tm = teams_dict.get(idx_str)
+                if not tm:
+                    continue
+                t_name = str(tm.get("name") or f"Team {idx_str}").strip()
+                t_key = t_name.lower()
+                slot = team_acc.get(t_key)
+                if slot is None:
+                    slot = {
+                        "team_key": t_key,
+                        "name": t_name,
+                        "color": tm.get("color") or "#528dff",
+                        "matches": 0,
+                        "poss_sum": 0.0,
+                        "dist_sum": 0.0,
+                        "pass_acc_sum": 0.0,
+                        "passes_total": 0,
+                        "passes_succ": 0,
+                    }
+                    team_acc[t_key] = slot
+                slot["matches"] += 1
+                slot["poss_sum"] += float(tm.get("possession_pct") or 0.0)
+                slot["dist_sum"] += float(tm.get("total_running_distance_m") or 0.0)
+                slot["pass_acc_sum"] += float(tm.get("pass_accuracy_pct") or 0.0)
+                slot["passes_total"] += int(tm.get("total_passes") or 0)
+                slot["passes_succ"] += int(tm.get("successful_passes") or 0)
+
+        standings = []
+        for s in team_acc.values():
+            n = max(1, s["matches"])
+            standings.append(
+                {
+                    "team_key": s["team_key"],
+                    "name": s["name"],
+                    "color": s["color"],
+                    "matches": s["matches"],
+                    "avg_possession_pct": round(s["poss_sum"] / n, 1),
+                    "avg_running_distance_m": round(s["dist_sum"] / n, 1),
+                    "avg_pass_accuracy_pct": round(s["pass_acc_sum"] / n, 1),
+                    "total_passes": s["passes_total"],
+                    "successful_passes": s["passes_succ"],
+                }
+            )
+        standings.sort(key=lambda r: (-r["matches"], -r["avg_possession_pct"], r["name"]))
+
+        first = matches[0] if matches else {}
+        return {
+            "league_id": league_id,
+            "league_name": first.get("league_name") or ("Uncategorized" if league_id == "uncategorized" else league_id),
+            "country_name": first.get("country_name") or "",
+            "matches": matches,
+            "team_stats": standings,
+        }
 
     def get_summary(self, job_id: str) -> Optional[Dict[str, Any]]:
         job = self.get_job(job_id)
@@ -459,6 +616,14 @@ class JobManager:
             "team_1_name": team_1_name,
             "team_0_color": team_0_color,
             "team_1_color": team_1_color,
+            "team_0_id": None,
+            "team_1_id": None,
+            "country_id": None,
+            "country_name": None,
+            "league_id": None,
+            "league_name": None,
+            "season": None,
+            "matchweek": None,
             "status": "queued",
             "stage": "queued",
             "progress_pct": 0.0,
@@ -496,8 +661,11 @@ class JobManager:
         team_1_color: str = "#ed8996",
         num_frames: int = 450,
         sync: bool = False,
+        league_meta: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        job = self._create_job_record("demo", title, team_0_name, team_1_name, team_0_color, team_1_color)
+        job = self._create_job_record(
+            "demo", title, team_0_name, team_1_name, team_0_color, team_1_color, extra=league_meta
+        )
         job_id = job["id"]
 
         def _worker() -> None:
@@ -561,9 +729,11 @@ class JobManager:
         fps: float = 25.0,
         stabilize_ids: bool = False,
         sync: bool = False,
+        league_meta: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        extra = {"fps": fps, **(league_meta or {})}
         job = self._create_job_record(
-            "csv", title, team_0_name, team_1_name, team_0_color, team_1_color, extra={"fps": fps}
+            "csv", title, team_0_name, team_1_name, team_0_color, team_1_color, extra=extra
         )
         job_id = job["id"]
         job_dir = self.get_job_dir(job_id)
@@ -638,8 +808,15 @@ class JobManager:
         pitch_model: Optional[str] = None,
         ball_model: Optional[str] = None,
         job_id: Optional[str] = None,
+        league_meta: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         self.check_free_disk_mb(min_mb=300)
+        extra = {
+            "stride": max(1, int(stride)),
+            "start_sec": float(start_sec),
+            "end_sec": end_sec,
+            **(league_meta or {}),
+        }
         job = self._create_job_record(
             "video",
             title,
@@ -648,7 +825,7 @@ class JobManager:
             team_0_color,
             team_1_color,
             job_id=job_id,
-            extra={"stride": max(1, int(stride)), "start_sec": float(start_sec), "end_sec": end_sec},
+            extra=extra,
         )
         jid = job["id"]
         _extract_poster_jpg(video_path, self.get_job_dir(jid) / "poster.jpg")

@@ -184,3 +184,92 @@ def test_demo_match_end_to_end_mapping_markers_and_qa(tmp_path: Path) -> None:
     assert sw_resp.status_code == 200
     new_t1_poss = sw_resp.json()["summary"]["teams"]["1"]["possession_pct"]
     assert abs(orig_t0_poss - new_t1_poss) < 0.2
+
+
+def test_league_catalog_kit_clash_and_league_archive_standings(tmp_path: Path) -> None:
+    settings = AppSettings.from_env(workspace_dir=tmp_path / "workspace")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    # 1) Built-in catalog returns England -> Premier League with Liverpool & Manchester City
+    cat = client.get("/api/catalog")
+    assert cat.status_code == 200
+    countries = {c["id"]: c for c in cat.json()["countries"]}
+    assert "eng" in countries and "tur" in countries
+
+    pl = client.get("/api/catalog/leagues/eng-pl/teams")
+    assert pl.status_code == 200
+    teams_by_id = {t["id"]: t for t in pl.json()["teams"]}
+    assert "eng-pl-liv" in teams_by_id and "eng-pl-mci" in teams_by_id
+    assert teams_by_id["eng-pl-liv"]["name"] == "Liverpool"
+    assert teams_by_id["eng-pl-mci"]["name"] == "Manchester City"
+
+    # 2) Kit clash detection (Liverpool red vs Arsenal red => clash; Liverpool red vs Man City sky blue => no clash)
+    clash_yes = client.get("/api/catalog/kit-clash?color_a=%23C8102E&color_b=%23EF0107")
+    assert clash_yes.status_code == 200
+    assert clash_yes.json()["clash"] is True
+
+    clash_no = client.get("/api/catalog/kit-clash?color_a=%23C8102E&color_b=%236CABDD")
+    assert clash_no.status_code == 200
+    assert clash_no.json()["clash"] is False
+
+    # 3) Add custom league & custom team
+    cl = client.post("/api/catalog/leagues", json={"country_id": "tur", "name": "U19 Elit Lig"})
+    assert cl.status_code == 200
+    custom_lid = cl.json()["league"]["id"]
+    ct = client.post(
+        f"/api/catalog/leagues/{custom_lid}/teams",
+        json={"name": "Anadolu U19", "short_name": "ANU", "home_color": "#2563EB", "away_color": "#F8FAFC"},
+    )
+    assert ct.status_code == 200
+    assert ct.json()["team"]["short_name"] == "ANU"
+
+    # 4) Create league-tagged matches + uncategorized match, filter, reassign & check aggregated standings
+    j1 = app.state.job_manager.start_demo_job(
+        title="Liverpool vs Manchester City — Week 12",
+        team_0_name="Liverpool",
+        team_1_name="Manchester City",
+        team_0_color="#C8102E",
+        team_1_color="#6CABDD",
+        num_frames=90,
+        sync=True,
+        league_meta={
+            "country_id": "eng",
+            "country_name": "England",
+            "league_id": "eng-pl",
+            "league_name": "Premier League",
+            "season": "2025/26",
+            "matchweek": "Week 12",
+            "team_0_id": "eng-pl-liv",
+            "team_1_id": "eng-pl-mci",
+        },
+    )
+    j2 = app.state.job_manager.start_demo_job(
+        title="Legacy Match Without League",
+        team_0_name="Liverpool",
+        team_1_name="Arsenal",
+        num_frames=90,
+        sync=True,
+    )
+
+    assert len(client.get("/api/jobs?league=eng-pl").json()["jobs"]) == 1
+    assert len(client.get("/api/jobs?league=uncategorized").json()["jobs"]) == 1
+
+    # Assign legacy match j2 into Premier League via PATCH
+    patch_r = client.patch(
+        f"/api/jobs/{j2['id']}",
+        json={"country_id": "eng", "league_id": "eng-pl", "season": "2025/26", "matchweek": "Week 13"},
+    )
+    assert patch_r.status_code == 200
+    assert patch_r.json()["job"]["league_name"] == "Premier League"
+    assert len(client.get("/api/jobs?league=eng-pl").json()["jobs"]) == 2
+
+    # League overview & standings aggregate Liverpool across both fixtures
+    ov = client.get("/api/leagues/overview").json()["leagues"]
+    assert ov and ov[0]["league_id"] == "eng-pl" and ov[0]["total_matches"] == 2
+
+    st = client.get("/api/leagues/eng-pl/standings").json()
+    assert len(st["matches"]) == 2
+    liv_row = next(r for r in st["team_stats"] if r["name"] == "Liverpool")
+    assert liv_row["matches"] == 2
+    assert liv_row["avg_running_distance_m"] > 0

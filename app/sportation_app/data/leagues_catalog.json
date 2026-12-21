@@ -1,0 +1,346 @@
+{
+  "countries": [
+    {
+      "id": "eng",
+      "name": "England",
+      "code": "ENG",
+      "leagues": [
+        {
+          "id": "eng-pl",
+          "name": "Premier League",
+          "teams": [
+            { "id": "eng-pl-ars", "name": "Arsenal", "short_name": "ARS", "home_color": "#EF0107", "away_color": "#111827" },
+            { "id": "eng-pl-avl", "name": "Aston Villa", "short_name": "AVL", "home_color": "#670E36", "away_color": "#F3F4F6" },
+            { "id": "eng-pl-bou", "name": "AFC Bournemouth", "short_name": "BOU", "home_color": "#DA291C", "away_color": "#F8FAFC" },
+            { "id": "eng-pl-bre", "name": "Brentford", "short_name": "BRE", "home_color": "#E30613", "away_color": "#EC4899" },
+            { "id": "eng-pl-bha", "name": "Brighton & Hove Albion", "short_name": "BHA", "home_color": "#0057B8", "away_color": "#FACC15" },
+            { "id": "eng-pl-che", "name": "Chelsea", "short_name": "CHE", "home_color": "#034694", "away_color": "#F5F0E6" },
+            { "id": "eng-pl-cry", "name": "Crystal Palace", "short_name": "CRY", "home_color": "#1B458F", "away_color": "#FACC15" },
+            { "id": "eng-pl-eve", "name": "Everton", "short_name": "EVE", "home_color": "#003399", "away_color": "#1E293B" },
+            { "id": "eng-pl-ful", "name": "Fulham", "short_name": "FUL", "home_color": "#F8FAFC", "away_color": "#111827" },
+            { "id": "eng-pl-ips", "name": "Ipswich Town", "short_name": "IPS", "home_color": "#0044A9", "away_color": "#7F1D1D" },
+            { "id": "eng-pl-lei", "name": "Leicester City", "short_name": "LEI", "home_color": "#003090", "away_color": "#18181B" },
+            { "id": "eng-pl-liv", "name": "Liverpool", "short_name": "LIV", "home_color": "#C8102E", "away_color": "#1F2937" },
+            { "id": "eng-pl-mci", "name": "Manchester City", "short_name": "MCI", "home_color": "#6CABDD", "away_color": "#1C2C5B" },
+            { "id": "eng-pl-mun", "name": "Manchester United", "short_name": "MUN", "home_color": "#DA291C", "away_color": "#1E3A5F" },
+            { "id": "eng-pl-new", "name": "Newcastle United", "short_name": "NEW", "home_color": "#18181B", "away_color": "#7F1D1D" },
+            { "id": "eng-pl-nfo", "name": "Nottingham Forest", "short_name": "NFO", "home_color": "#DD0000", "away_color": "#1E3A8A" },
+            { "id": "eng-pl-sou", "name": "Southampton", "short_name": "SOU", "home_color": "#D71920", "away_color": "#FACC15" },
+            { "id": "eng-pl-tot", "name": "Tottenham Hotspur", "short_name": "TOT", "home_color": "#F8FAFC", "away_color": "#132257" },
+            { "id": "eng-pl-whu", "name": "West Ham United", "short_name": "WHU", "home_color": "#7A263A", "away_color": "#18181B" },
+            { "id": "eng-pl-wol", "name": "Wolverhampton Wanderers", "short_name": "WOL", "home_color": "#FDB913", "away_color": "#18181B" }
+          ]
+        },
+        {
+          "id": "eng-ch",
+          "name": "EFL Championship",
+          "teams": [
+            { "id": "eng-ch-lee", "name": "Leeds United", "short_name": "LEE", "home_color": "#F8FAFC", "away_color": "#FACC15" },
+            { "id": "eng-ch-bur", "name": "Burnley", "short_name": "BUR", "home_color": "#6C1D45", "away_color": "#111827" },
+            { "id": "eng-ch-shu", "name": "Sheffield United", "short_name": "SHU", "home_color": "#EE2737", "away_color": "#1E293B" },
+            { "id": "eng-ch-sun", "name": "Sunderland", "short_name": "SUN", "home_color": "#EB172B", "away_color": "#1D4ED8" },
+            { "id": "eng-ch-mid", "name": "Middlesbrough", "short_name": "MID", "home_color": "#E11B22", "away_color": "#F8FAFC" },
+            { "id": "eng-ch-wba", "name": "West Bromwich Albion", "short_name": "WBA", "home_color": "#122F67", "away_color": "#FACC15" },
+            { "id": "eng-ch-nor", "name": "Norwich City", "short_name": "NOR", "home_color": "#FFF200", "away_color": "#15803D" },
+            { "id": "eng-ch-cov", "name": "Coventry City", "short_name": "COV", "home_color": "#5AB1E5", "away_color": "#18181B" },
+            { "id": "eng-ch-wat", "name": "Watford", "short_name": "WAT", "home_color": "#FBEE23", "away_color": "#111827" },
+            { "id": "eng-ch-bla", "name": "Blackburn Rovers", "short_name": "BLA", "home_color": "#009EE0", "away_color": "#DC2626" },
+            { "id": "eng-ch-hul", "name": "Hull City", "short_name": "HUL", "home_color": "#F59E0B", "away_color": "#111827" },
+            { "id": "eng-ch-sto", "name": "Stoke City", "short_name": "STO", "home_color": "#E03A3E", "away_color": "#1E3A5F" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tur",
+      "name": "Turkey",
+      "code": "TUR",
+      "leagues": [
+        {
+          "id": "tur-sl",
+          "name": "Süper Lig",
+          "teams": [
+            { "id": "tur-sl-gs", "name": "Galatasaray", "short_name": "GS", "home_color": "#A90432", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-fb", "name": "Fenerbahçe", "short_name": "FB", "home_color": "#002D72", "away_color": "#FACC15" },
+            { "id": "tur-sl-bjk", "name": "Beşiktaş", "short_name": "BJK", "home_color": "#F8FAFC", "away_color": "#18181B" },
+            { "id": "tur-sl-ts", "name": "Trabzonspor", "short_name": "TS", "home_color": "#800020", "away_color": "#38BDF8" },
+            { "id": "tur-sl-ibfk", "name": "Başakşehir", "short_name": "BFK", "home_color": "#F97316", "away_color": "#1E3A8A" },
+            { "id": "tur-sl-sam", "name": "Samsunspor", "short_name": "SAM", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-goz", "name": "Göztepe", "short_name": "GOZ", "home_color": "#EAB308", "away_color": "#DC2626" },
+            { "id": "tur-sl-kas", "name": "Kasımpaşa", "short_name": "KAS", "home_color": "#1D4ED8", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-ant", "name": "Antalyaspor", "short_name": "ANT", "home_color": "#E11D48", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-kon", "name": "Konyaspor", "short_name": "KON", "home_color": "#15803D", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-kay", "name": "Kayserispor", "short_name": "KAY", "home_color": "#FACC15", "away_color": "#DC2626" },
+            { "id": "tur-sl-siv", "name": "Sivasspor", "short_name": "SIV", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-ala", "name": "Alanyaspor", "short_name": "ALA", "home_color": "#F97316", "away_color": "#16A34A" },
+            { "id": "tur-sl-riz", "name": "Çaykur Rizespor", "short_name": "RIZ", "home_color": "#16A34A", "away_color": "#2563EB" },
+            { "id": "tur-sl-gfk", "name": "Gaziantep FK", "short_name": "GFK", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-sl-eyp", "name": "Eyüpspor", "short_name": "EYP", "home_color": "#7E22CE", "away_color": "#FACC15" },
+            { "id": "tur-sl-bod", "name": "Bodrum FK", "short_name": "BOD", "home_color": "#16A34A", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-hat", "name": "Hatayspor", "short_name": "HAT", "home_color": "#881337", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-ads", "name": "Adana Demirspor", "short_name": "ADS", "home_color": "#1D4ED8", "away_color": "#38BDF8" }
+          ]
+        },
+        {
+          "id": "tur-1l",
+          "name": "TFF 1. Lig",
+          "teams": [
+            { "id": "tur-1l-koc", "name": "Kocaelispor", "short_name": "KOC", "home_color": "#15803D", "away_color": "#18181B" },
+            { "id": "tur-1l-kar", "name": "Fatih Karagümrük", "short_name": "FKG", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-1l-ank", "name": "MKE Ankaragücü", "short_name": "AG", "home_color": "#1E3A8A", "away_color": "#FACC15" },
+            { "id": "tur-1l-gen", "name": "Gençlerbirliği", "short_name": "GEN", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-1l-ist", "name": "İstanbulspor", "short_name": "IST", "home_color": "#FACC15", "away_color": "#18181B" },
+            { "id": "tur-1l-erz", "name": "Erzurumspor FK", "short_name": "ERZ", "home_color": "#2563EB", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-ban", "name": "Bandırmaspor", "short_name": "BAN", "home_color": "#7F1D1D", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-sak", "name": "Sakaryaspor", "short_name": "SAK", "home_color": "#15803D", "away_color": "#18181B" },
+            { "id": "tur-1l-pen", "name": "Pendikspor", "short_name": "PEN", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-bol", "name": "Boluspor", "short_name": "BOL", "home_color": "#DC2626", "away_color": "#F8FAFC" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "esp",
+      "name": "Spain",
+      "code": "ESP",
+      "leagues": [
+        {
+          "id": "esp-ll",
+          "name": "La Liga",
+          "teams": [
+            { "id": "esp-ll-rma", "name": "Real Madrid", "short_name": "RMA", "home_color": "#F8FAFC", "away_color": "#F97316" },
+            { "id": "esp-ll-bar", "name": "FC Barcelona", "short_name": "BAR", "home_color": "#004D98", "away_color": "#18181B" },
+            { "id": "esp-ll-atm", "name": "Atlético Madrid", "short_name": "ATM", "home_color": "#CB3524", "away_color": "#1E3A8A" },
+            { "id": "esp-ll-ath", "name": "Athletic Club", "short_name": "ATH", "home_color": "#EE2523", "away_color": "#1D4ED8" },
+            { "id": "esp-ll-rso", "name": "Real Sociedad", "short_name": "RSO", "home_color": "#0067B1", "away_color": "#FACC15" },
+            { "id": "esp-ll-vil", "name": "Villarreal", "short_name": "VIL", "home_color": "#FFE667", "away_color": "#1E3A8A" },
+            { "id": "esp-ll-bet", "name": "Real Betis", "short_name": "BET", "home_color": "#0BB363", "away_color": "#FACC15" },
+            { "id": "esp-ll-sev", "name": "Sevilla", "short_name": "SEV", "home_color": "#F8FAFC", "away_color": "#DC2626" },
+            { "id": "esp-ll-val", "name": "Valencia", "short_name": "VAL", "home_color": "#F8FAFC", "away_color": "#18181B" },
+            { "id": "esp-ll-gir", "name": "Girona", "short_name": "GIR", "home_color": "#CD2534", "away_color": "#1D4ED8" },
+            { "id": "esp-ll-cel", "name": "Celta Vigo", "short_name": "CEL", "home_color": "#8AC3EE", "away_color": "#1E293B" },
+            { "id": "esp-ll-osa", "name": "Osasuna", "short_name": "OSA", "home_color": "#D91A21", "away_color": "#F8FAFC" },
+            { "id": "esp-ll-get", "name": "Getafe", "short_name": "GET", "home_color": "#005999", "away_color": "#DC2626" },
+            { "id": "esp-ll-mal", "name": "Mallorca", "short_name": "MLL", "home_color": "#E20613", "away_color": "#F8FAFC" },
+            { "id": "esp-ll-ray", "name": "Rayo Vallecano", "short_name": "RAY", "home_color": "#F8FAFC", "away_color": "#DC2626" },
+            { "id": "esp-ll-ala", "name": "Deportivo Alavés", "short_name": "ALA", "home_color": "#00529F", "away_color": "#18181B" },
+            { "id": "esp-ll-esp", "name": "Espanyol", "short_name": "ESP", "home_color": "#007FC8", "away_color": "#1E293B" },
+            { "id": "esp-ll-lpa", "name": "Las Palmas", "short_name": "LPA", "home_color": "#FACC15", "away_color": "#1D4ED8" },
+            { "id": "esp-ll-leg", "name": "Leganés", "short_name": "LEG", "home_color": "#0055A4", "away_color": "#16A34A" },
+            { "id": "esp-ll-val2", "name": "Real Valladolid", "short_name": "VLL", "home_color": "#6D28D9", "away_color": "#18181B" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ger",
+      "name": "Germany",
+      "code": "GER",
+      "leagues": [
+        {
+          "id": "ger-bl",
+          "name": "Bundesliga",
+          "teams": [
+            { "id": "ger-bl-bay", "name": "Bayern Munich", "short_name": "BAY", "home_color": "#DC052D", "away_color": "#18181B" },
+            { "id": "ger-bl-b04", "name": "Bayer Leverkusen", "short_name": "B04", "home_color": "#E32221", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-bvb", "name": "Borussia Dortmund", "short_name": "BVB", "home_color": "#FDE100", "away_color": "#18181B" },
+            { "id": "ger-bl-rbl", "name": "RB Leipzig", "short_name": "RBL", "home_color": "#F8FAFC", "away_color": "#DD0741" },
+            { "id": "ger-bl-vfb", "name": "VfB Stuttgart", "short_name": "VFB", "home_color": "#F8FAFC", "away_color": "#E32219" },
+            { "id": "ger-bl-sge", "name": "Eintracht Frankfurt", "short_name": "SGE", "home_color": "#E1000F", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-scf", "name": "SC Freiburg", "short_name": "SCF", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-wol", "name": "VfL Wolfsburg", "short_name": "WOB", "home_color": "#65B32E", "away_color": "#1E293B" },
+            { "id": "ger-bl-bmg", "name": "Borussia Mönchengladbach", "short_name": "BMG", "home_color": "#F8FAFC", "away_color": "#15803D" },
+            { "id": "ger-bl-svw", "name": "Werder Bremen", "short_name": "SVW", "home_color": "#1D9053", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-tsg", "name": "TSG Hoffenheim", "short_name": "TSG", "home_color": "#1961B5", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-fcu", "name": "Union Berlin", "short_name": "FCU", "home_color": "#EB1923", "away_color": "#18181B" },
+            { "id": "ger-bl-m05", "name": "Mainz 05", "short_name": "M05", "home_color": "#C3141E", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-fca", "name": "FC Augsburg", "short_name": "FCA", "home_color": "#F8FAFC", "away_color": "#15803D" },
+            { "id": "ger-bl-fch", "name": "1. FC Heidenheim", "short_name": "FCH", "home_color": "#DC2626", "away_color": "#1E3A8A" },
+            { "id": "ger-bl-boc", "name": "VfL Bochum", "short_name": "BOC", "home_color": "#005CA9", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-stp", "name": "FC St. Pauli", "short_name": "STP", "home_color": "#624A2E", "away_color": "#F8FAFC" },
+            { "id": "ger-bl-kie", "name": "Holstein Kiel", "short_name": "KIE", "home_color": "#0055A4", "away_color": "#F8FAFC" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ita",
+      "name": "Italy",
+      "code": "ITA",
+      "leagues": [
+        {
+          "id": "ita-sa",
+          "name": "Serie A",
+          "teams": [
+            { "id": "ita-sa-int", "name": "Inter Milan", "short_name": "INT", "home_color": "#010E80", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-acm", "name": "AC Milan", "short_name": "ACM", "home_color": "#FB090B", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-juv", "name": "Juventus", "short_name": "JUV", "home_color": "#F8FAFC", "away_color": "#FACC15" },
+            { "id": "ita-sa-nap", "name": "Napoli", "short_name": "NAP", "home_color": "#12A0D7", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-ata", "name": "Atalanta", "short_name": "ATA", "home_color": "#1E71B8", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-rom", "name": "AS Roma", "short_name": "ROM", "home_color": "#8E1F2F", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-laz", "name": "Lazio", "short_name": "LAZ", "home_color": "#87D8F7", "away_color": "#1E3A8A" },
+            { "id": "ita-sa-fio", "name": "Fiorentina", "short_name": "FIO", "home_color": "#482E92", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-bol", "name": "Bologna", "short_name": "BOL", "home_color": "#A21C26", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-tor", "name": "Torino", "short_name": "TOR", "home_color": "#8A1E03", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-udi", "name": "Udinese", "short_name": "UDI", "home_color": "#18181B", "away_color": "#FACC15" },
+            { "id": "ita-sa-gen", "name": "Genoa", "short_name": "GEN", "home_color": "#AD1919", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-cag", "name": "Cagliari", "short_name": "CAG", "home_color": "#A51C30", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-lec", "name": "Lecce", "short_name": "LEC", "home_color": "#FACC15", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-par", "name": "Parma", "short_name": "PAR", "home_color": "#F8FAFC", "away_color": "#1D4ED8" },
+            { "id": "ita-sa-ver", "name": "Hellas Verona", "short_name": "VER", "home_color": "#003399", "away_color": "#FACC15" },
+            { "id": "ita-sa-emp", "name": "Empoli", "short_name": "EMP", "home_color": "#00579C", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-com", "name": "Como", "short_name": "COM", "home_color": "#0047AB", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-mon", "name": "Monza", "short_name": "MON", "home_color": "#E30613", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-ven", "name": "Venezia", "short_name": "VEN", "home_color": "#18181B", "away_color": "#F8FAFC" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fra",
+      "name": "France",
+      "code": "FRA",
+      "leagues": [
+        {
+          "id": "fra-l1",
+          "name": "Ligue 1",
+          "teams": [
+            { "id": "fra-l1-psg", "name": "Paris Saint-Germain", "short_name": "PSG", "home_color": "#004170", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-om", "name": "Olympique de Marseille", "short_name": "OM", "home_color": "#F8FAFC", "away_color": "#2FAEE0" },
+            { "id": "fra-l1-asm", "name": "AS Monaco", "short_name": "ASM", "home_color": "#E2001A", "away_color": "#16A34A" },
+            { "id": "fra-l1-lil", "name": "Lille OSC", "short_name": "LIL", "home_color": "#E01E13", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-ol", "name": "Olympique Lyonnais", "short_name": "OL", "home_color": "#F8FAFC", "away_color": "#1D4ED8" },
+            { "id": "fra-l1-nic", "name": "OGC Nice", "short_name": "NIC", "home_color": "#CC0000", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-len", "name": "RC Lens", "short_name": "LEN", "home_color": "#FACC15", "away_color": "#18181B" },
+            { "id": "fra-l1-ren", "name": "Stade Rennais", "short_name": "REN", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-bre", "name": "Stade Brestois", "short_name": "BRE", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-str", "name": "RC Strasbourg", "short_name": "STR", "home_color": "#009FE3", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-rei", "name": "Stade de Reims", "short_name": "REI", "home_color": "#DC2626", "away_color": "#1E293B" },
+            { "id": "fra-l1-tou", "name": "Toulouse FC", "short_name": "TOU", "home_color": "#6D28D9", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-nan", "name": "FC Nantes", "short_name": "NAN", "home_color": "#FACC15", "away_color": "#16A34A" },
+            { "id": "fra-l1-aux", "name": "AJ Auxerre", "short_name": "AUX", "home_color": "#F8FAFC", "away_color": "#2563EB" },
+            { "id": "fra-l1-ang", "name": "Angers SCO", "short_name": "ANG", "home_color": "#18181B", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-leh", "name": "Le Havre", "short_name": "HAC", "home_color": "#1E3A8A", "away_color": "#38BDF8" },
+            { "id": "fra-l1-ste", "name": "AS Saint-Étienne", "short_name": "STE", "home_color": "#16A34A", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-mon", "name": "Montpellier HSC", "short_name": "MHS", "home_color": "#1E3A8A", "away_color": "#F97316" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ned",
+      "name": "Netherlands",
+      "code": "NED",
+      "leagues": [
+        {
+          "id": "ned-ere",
+          "name": "Eredivisie",
+          "teams": [
+            { "id": "ned-ere-aja", "name": "Ajax", "short_name": "AJA", "home_color": "#D2122E", "away_color": "#1E3A8A" },
+            { "id": "ned-ere-psv", "name": "PSV Eindhoven", "short_name": "PSV", "home_color": "#EF4444", "away_color": "#18181B" },
+            { "id": "ned-ere-fey", "name": "Feyenoord", "short_name": "FEY", "home_color": "#DC2626", "away_color": "#1E293B" },
+            { "id": "ned-ere-az", "name": "AZ Alkmaar", "short_name": "AZ", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "ned-ere-twe", "name": "FC Twente", "short_name": "TWE", "home_color": "#E11D48", "away_color": "#F8FAFC" },
+            { "id": "ned-ere-utr", "name": "FC Utrecht", "short_name": "UTR", "home_color": "#DC2626", "away_color": "#F8FAFC" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "por",
+      "name": "Portugal",
+      "code": "POR",
+      "leagues": [
+        {
+          "id": "por-lp",
+          "name": "Liga Portugal",
+          "teams": [
+            { "id": "por-lp-scp", "name": "Sporting CP", "short_name": "SCP", "home_color": "#008057", "away_color": "#18181B" },
+            { "id": "por-lp-ben", "name": "SL Benfica", "short_name": "SLB", "home_color": "#E83030", "away_color": "#18181B" },
+            { "id": "por-lp-por", "name": "FC Porto", "short_name": "POR", "home_color": "#00428C", "away_color": "#F97316" },
+            { "id": "por-lp-bra", "name": "SC Braga", "short_name": "BRA", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "por-lp-vit", "name": "Vitória SC", "short_name": "VSC", "home_color": "#F8FAFC", "away_color": "#18181B" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "int",
+      "name": "International / UEFA",
+      "code": "INT",
+      "leagues": [
+        {
+          "id": "int-ucl",
+          "name": "UEFA Champions League",
+          "teams": [
+            { "id": "eng-pl-mci", "name": "Manchester City", "short_name": "MCI", "home_color": "#6CABDD", "away_color": "#1C2C5B" },
+            { "id": "eng-pl-liv", "name": "Liverpool", "short_name": "LIV", "home_color": "#C8102E", "away_color": "#1F2937" },
+            { "id": "eng-pl-ars", "name": "Arsenal", "short_name": "ARS", "home_color": "#EF0107", "away_color": "#111827" },
+            { "id": "esp-ll-rma", "name": "Real Madrid", "short_name": "RMA", "home_color": "#F8FAFC", "away_color": "#F97316" },
+            { "id": "esp-ll-bar", "name": "FC Barcelona", "short_name": "BAR", "home_color": "#004D98", "away_color": "#18181B" },
+            { "id": "esp-ll-atm", "name": "Atlético Madrid", "short_name": "ATM", "home_color": "#CB3524", "away_color": "#1E3A8A" },
+            { "id": "ger-bl-bay", "name": "Bayern Munich", "short_name": "BAY", "home_color": "#DC052D", "away_color": "#18181B" },
+            { "id": "ger-bl-bvb", "name": "Borussia Dortmund", "short_name": "BVB", "home_color": "#FDE100", "away_color": "#18181B" },
+            { "id": "ger-bl-b04", "name": "Bayer Leverkusen", "short_name": "B04", "home_color": "#E32221", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-int", "name": "Inter Milan", "short_name": "INT", "home_color": "#010E80", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-acm", "name": "AC Milan", "short_name": "ACM", "home_color": "#FB090B", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-juv", "name": "Juventus", "short_name": "JUV", "home_color": "#F8FAFC", "away_color": "#FACC15" },
+            { "id": "fra-l1-psg", "name": "Paris Saint-Germain", "short_name": "PSG", "home_color": "#004170", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-gs", "name": "Galatasaray", "short_name": "GS", "home_color": "#A90432", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-fb", "name": "Fenerbahçe", "short_name": "FB", "home_color": "#002D72", "away_color": "#FACC15" },
+            { "id": "por-lp-scp", "name": "Sporting CP", "short_name": "SCP", "home_color": "#008057", "away_color": "#18181B" },
+            { "id": "por-lp-ben", "name": "SL Benfica", "short_name": "SLB", "home_color": "#E83030", "away_color": "#18181B" },
+            { "id": "ned-ere-psv", "name": "PSV Eindhoven", "short_name": "PSV", "home_color": "#EF4444", "away_color": "#18181B" }
+          ]
+        },
+        {
+          "id": "int-uel",
+          "name": "UEFA Europa League",
+          "teams": [
+            { "id": "eng-pl-mun", "name": "Manchester United", "short_name": "MUN", "home_color": "#DA291C", "away_color": "#1E3A5F" },
+            { "id": "eng-pl-tot", "name": "Tottenham Hotspur", "short_name": "TOT", "home_color": "#F8FAFC", "away_color": "#132257" },
+            { "id": "tur-sl-gs", "name": "Galatasaray", "short_name": "GS", "home_color": "#A90432", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-fb", "name": "Fenerbahçe", "short_name": "FB", "home_color": "#002D72", "away_color": "#FACC15" },
+            { "id": "tur-sl-bjk", "name": "Beşiktaş", "short_name": "BJK", "home_color": "#F8FAFC", "away_color": "#18181B" },
+            { "id": "esp-ll-ath", "name": "Athletic Club", "short_name": "ATH", "home_color": "#EE2523", "away_color": "#1D4ED8" },
+            { "id": "esp-ll-rso", "name": "Real Sociedad", "short_name": "RSO", "home_color": "#0067B1", "away_color": "#FACC15" },
+            { "id": "ita-sa-rom", "name": "AS Roma", "short_name": "ROM", "home_color": "#8E1F2F", "away_color": "#F8FAFC" },
+            { "id": "ita-sa-laz", "name": "Lazio", "short_name": "LAZ", "home_color": "#87D8F7", "away_color": "#1E3A8A" },
+            { "id": "ger-bl-sge", "name": "Eintracht Frankfurt", "short_name": "SGE", "home_color": "#E1000F", "away_color": "#F8FAFC" },
+            { "id": "fra-l1-ol", "name": "Olympique Lyonnais", "short_name": "OL", "home_color": "#F8FAFC", "away_color": "#1D4ED8" },
+            { "id": "ned-ere-aja", "name": "Ajax", "short_name": "AJA", "home_color": "#D2122E", "away_color": "#1E3A8A" },
+            { "id": "por-lp-por", "name": "FC Porto", "short_name": "POR", "home_color": "#00428C", "away_color": "#F97316" }
+          ]
+        },
+        {
+          "id": "int-nat",
+          "name": "National Teams / Friendly",
+          "teams": [
+            { "id": "int-nat-tur", "name": "Türkiye", "short_name": "TUR", "home_color": "#E30A17", "away_color": "#F8FAFC" },
+            { "id": "int-nat-eng", "name": "England", "short_name": "ENG", "home_color": "#F8FAFC", "away_color": "#1E3A8A" },
+            { "id": "int-nat-esp", "name": "Spain", "short_name": "ESP", "home_color": "#AA151B", "away_color": "#FACC15" },
+            { "id": "int-nat-fra", "name": "France", "short_name": "FRA", "home_color": "#002395", "away_color": "#F8FAFC" },
+            { "id": "int-nat-ger", "name": "Germany", "short_name": "GER", "home_color": "#F8FAFC", "away_color": "#18181B" },
+            { "id": "int-nat-ita", "name": "Italy", "short_name": "ITA", "home_color": "#0064AA", "away_color": "#F8FAFC" },
+            { "id": "int-nat-bra", "name": "Brazil", "short_name": "BRA", "home_color": "#FFDF00", "away_color": "#002776" },
+            { "id": "int-nat-arg", "name": "Argentina", "short_name": "ARG", "home_color": "#75AADB", "away_color": "#1E3A8A" },
+            { "id": "int-nat-por", "name": "Portugal", "short_name": "POR", "home_color": "#DA291C", "away_color": "#15803D" },
+            { "id": "int-nat-ned", "name": "Netherlands", "short_name": "NED", "home_color": "#F97316", "away_color": "#1E3A8A" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "name": "Custom / My Club",
+      "code": "MY",
+      "leagues": [
+        {
+          "id": "custom-club",
+          "name": "My Club & Academy",
+          "teams": []
+        }
+      ]
+    }
+  ]
+}
