@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import socket
 import threading
 import time
 import webbrowser
@@ -13,6 +14,19 @@ import uvicorn
 
 from .config import AppSettings
 from .server import create_app
+
+
+def _find_available_port(host: str, preferred_port: int, max_tries: int = 20) -> int:
+    """Return `preferred_port` if free, otherwise scan upward for an open port."""
+    bind_host = "127.0.0.1" if host == "0.0.0.0" else host
+    for candidate in range(preferred_port, preferred_port + max_tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((bind_host, candidate))
+                return candidate
+            except OSError:
+                continue
+    return preferred_port
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -35,13 +49,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    chosen_port = _find_available_port(args.host, args.port)
+    if chosen_port != args.port:
+        print(f"Port {args.port} is busy; switching automatically to port {chosen_port}.")
+
     settings = AppSettings.from_env(args.workspace_dir)
     settings.host = args.host
-    settings.port = args.port
+    settings.port = chosen_port
     fastapi_app = create_app(settings)
 
     browse_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
-    url = f"http://{browse_host}:{args.port}"
+    url = f"http://{browse_host}:{chosen_port}"
 
     if args.desktop:
         try:
@@ -52,7 +70,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.desktop:
         server = uvicorn.Server(
-            uvicorn.Config(fastapi_app, host=args.host, port=args.port, log_level="warning")
+            uvicorn.Config(fastapi_app, host=args.host, port=chosen_port, log_level="warning")
         )
         t = threading.Thread(target=server.run, daemon=True)
         t.start()
@@ -72,7 +90,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         threading.Thread(target=_open, daemon=True).start()
 
     print(f"Sportation Match Analyzer running at {url}")
-    uvicorn.run(fastapi_app, host=args.host, port=args.port)
+    uvicorn.run(fastapi_app, host=args.host, port=chosen_port)
     return 0
 
 
