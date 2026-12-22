@@ -126,6 +126,8 @@ def _plot_kde_or_hist(
     cmap: str = "coolwarm",
     alpha: float = 0.65,
     cbar: bool = True,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> None:
     """Plot smooth KDE heatmap via seaborn, falling back to 2D histogram on sparse data."""
     if len(x) < 5 or np.std(x) < 1e-3 or np.std(y) < 1e-3:
@@ -150,12 +152,12 @@ def _plot_kde_or_hist(
         )
     except Exception:
         hist, xedges, yedges = np.histogram2d(
-            x, y, bins=(24, 16), range=[[0, PITCH_LENGTH_CM], [0, PITCH_WIDTH_CM]]
+            x, y, bins=(24, 16), range=[[0, pitch_length_cm], [0, pitch_width_cm]]
         )
         ax.imshow(
             hist.T,
             origin="lower",
-            extent=[0, PITCH_LENGTH_CM, 0, PITCH_WIDTH_CM],
+            extent=[0, pitch_length_cm, 0, pitch_width_cm],
             cmap=cmap,
             alpha=alpha,
             aspect="equal",
@@ -169,6 +171,8 @@ def plot_team_heatmap(
     save_dir: str | Path,
     team_name: Optional[str] = None,
     stride: int = 10,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Generate a high-resolution aligned team heatmap on the 2D pitch."""
     save_path_dir = Path(save_dir)
@@ -180,13 +184,20 @@ def plot_team_heatmap(
         return None
 
     sampled = team_df.iloc[:: max(1, int(stride))] if len(team_df) > 200 else team_df
-    x = np.clip(sampled["position_x"].to_numpy(dtype=float), 0, PITCH_LENGTH_CM)
-    y = np.clip(sampled["position_y"].to_numpy(dtype=float), 0, PITCH_WIDTH_CM)
+    x = np.clip(sampled["position_x"].to_numpy(dtype=float), 0, pitch_length_cm)
+    y = np.clip(sampled["position_y"].to_numpy(dtype=float), 0, pitch_width_cm)
 
     fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=180)
     fig.patch.set_facecolor(BG_DARK)
-    draw_pitch_axes(ax)
-    _plot_kde_or_hist(ax, x, y, cmap="coolwarm" if team_id == 0 else "magma", alpha=0.65, cbar=True)
+    draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
+    _plot_kde_or_hist(
+        ax, x, y,
+        cmap="coolwarm" if team_id == 0 else "magma",
+        alpha=0.65,
+        cbar=True,
+        pitch_length_cm=pitch_length_cm,
+        pitch_width_cm=pitch_width_cm,
+    )
 
     title_team = team_name or (f"Team {int(team_id)}")
     ax.set_title(f"{title_team} — Spatial Heatmap", color=TEXT_COLOR, fontsize=14, fontweight="bold", pad=10)
@@ -204,6 +215,8 @@ def plot_four_featured_players(
     team_0_name: str = "Team A",
     team_1_name: str = "Team B",
     stride: int = 5,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Render a 2x2 heatmap grid for the top 2 most-tracked players from each team."""
     valid_df = df.dropna(subset=["position_x", "position_y", "team_id"])
@@ -220,16 +233,23 @@ def plot_four_featured_players(
     axes_flat = axes.flatten()
 
     for idx, ax in enumerate(axes_flat):
-        draw_pitch_axes(ax)
+        draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
         if idx >= len(targets):
             ax.set_visible(False)
             continue
         team_id, pid = targets[idx]
         p_df = valid_df[(valid_df["team_id"] == team_id) & (valid_df["tracker_id"] == pid)]
         sampled = p_df.iloc[:: max(1, int(stride))] if len(p_df) > 150 else p_df
-        x = np.clip(sampled["position_x"].to_numpy(dtype=float), 0, PITCH_LENGTH_CM)
-        y = np.clip(sampled["position_y"].to_numpy(dtype=float), 0, PITCH_WIDTH_CM)
-        _plot_kde_or_hist(ax, x, y, cmap="coolwarm" if team_id == 0 else "viridis", alpha=0.7, cbar=False)
+        x = np.clip(sampled["position_x"].to_numpy(dtype=float), 0, pitch_length_cm)
+        y = np.clip(sampled["position_y"].to_numpy(dtype=float), 0, pitch_width_cm)
+        _plot_kde_or_hist(
+            ax, x, y,
+            cmap="coolwarm" if team_id == 0 else "viridis",
+            alpha=0.7,
+            cbar=False,
+            pitch_length_cm=pitch_length_cm,
+            pitch_width_cm=pitch_width_cm,
+        )
         t_label = team_0_name if team_id == 0 else team_1_name
         ax.set_title(f"{t_label} — Player #{pid}", color=TEXT_COLOR, fontsize=11, fontweight="bold")
 
@@ -249,6 +269,8 @@ def plot_team_passes(
     save_dir: str | Path,
     team_name: Optional[str] = None,
     color: str = "#38BDF8",
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Plot all detected passes for a team on the 2D pitch (green=successful, amber=turnover)."""
     if pass_coords_df.empty:
@@ -259,7 +281,7 @@ def plot_team_passes(
 
     fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=180)
     fig.patch.set_facecolor(BG_DARK)
-    draw_pitch_axes(ax)
+    draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
 
     ok_count = 0
     for row in team_passes.itertuples(index=False):
@@ -309,6 +331,8 @@ def plot_passing_network(
     save_dir: str | Path,
     team_name: Optional[str] = None,
     team_color: str = "#38BDF8",
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Plot a team's passing network at each player's average 2D position."""
     clean = df.dropna(subset=["position_x", "position_y", "team_id"])
@@ -336,7 +360,7 @@ def plot_passing_network(
 
     fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=180)
     fig.patch.set_facecolor(BG_DARK)
-    draw_pitch_axes(ax)
+    draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
 
     max_in = max(in_degree.values()) if in_degree else 1
     max_pair = max(pass_counts.values()) if pass_counts else 1
@@ -404,6 +428,8 @@ def plot_average_positions(
     team_0_color: str = "#38BDF8",
     team_1_color: str = "#EF4444",
     expansion_factor: float = 1.0,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Plot combined average 2D formation positions for both teams on the pitch."""
     clean = df.dropna(subset=["position_x", "position_y", "team_id"])
@@ -413,9 +439,9 @@ def plot_average_positions(
 
     fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=180)
     fig.patch.set_facecolor(BG_DARK)
-    draw_pitch_axes(ax)
+    draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
 
-    cx, cy = PITCH_LENGTH_CM * 0.5, PITCH_WIDTH_CM * 0.5
+    cx, cy = pitch_length_cm * 0.5, pitch_width_cm * 0.5
 
     for team_id, label, color in (
         (0, team_0_name, team_0_color),
@@ -425,8 +451,8 @@ def plot_average_positions(
         if t_df.empty:
             continue
         avg = t_df.groupby("tracker_id")[["position_x", "position_y"]].mean()
-        xs = np.clip(cx + (avg["position_x"] - cx) * expansion_factor, 200, PITCH_LENGTH_CM - 200)
-        ys = np.clip(cy + (avg["position_y"] - cy) * expansion_factor, 200, PITCH_WIDTH_CM - 200)
+        xs = np.clip(cx + (avg["position_x"] - cx) * expansion_factor, 200, pitch_length_cm - 200)
+        ys = np.clip(cy + (avg["position_y"] - cy) * expansion_factor, 200, pitch_width_cm - 200)
 
         ax.scatter(xs, ys, c=color, s=360, edgecolors="white", linewidth=2.0, label=label, zorder=5)
         for pid, x, y in zip(avg.index, xs, ys):
@@ -623,6 +649,8 @@ def plot_defensive_transition_shape(
     team_name: Optional[str] = None,
     team_color: str = "#38BDF8",
     opponent_color: str = "#EF4444",
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Optional[Path]:
     """Snapshot a team's defensive shape `wait_frames` after their first possession turnover."""
     if possession_df.empty:
@@ -655,7 +683,7 @@ def plot_defensive_transition_shape(
 
     fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=180)
     fig.patch.set_facecolor(BG_DARK)
-    draw_pitch_axes(ax)
+    draw_pitch_axes(ax, length=pitch_length_cm, width=pitch_width_cm)
 
     if not opp_rows.empty:
         ax.scatter(

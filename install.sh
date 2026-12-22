@@ -30,16 +30,16 @@ fi
 .venv/bin/python -m pip install --upgrade pip --quiet
 
 echo "[2/4] Installing sportation-ml and sportation-app..."
-.venv/bin/pip install -e ./ml -e ./app
+.venv/bin/pip install -c constraints.txt -e ./ml -e ./app
 
 if [ "$LIGHT_MODE" -eq 0 ]; then
   if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then
     echo "[3/4] NVIDIA GPU detected — installing CUDA PyTorch (cu124) + sportation-cv..."
-    .venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+    .venv/bin/pip install "torch>=2.3.0,<3.0.0" "torchvision>=0.18.0,<1.0.0" --index-url https://download.pytorch.org/whl/cu124
   else
     echo "[3/4] Installing sportation-cv..."
   fi
-  .venv/bin/pip install -e ./cv
+  .venv/bin/pip install -c constraints.txt -e ./cv
 else
   echo "[3/4] Light mode enabled: skipping CV & PyTorch."
 fi

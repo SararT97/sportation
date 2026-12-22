@@ -76,6 +76,19 @@ class AnnotatorBundle:
         )
 
 
+_PITCH_BASE_CACHE: Dict[Tuple[int, int], np.ndarray] = {}
+
+
+def _get_cached_pitch_base(pitch_config: SoccerPitchConfiguration) -> np.ndarray:
+    """Pre-render static 2D pitch background once per `(width, length)` and copy per frame."""
+    key = (int(pitch_config.width), int(pitch_config.length))
+    base = _PITCH_BASE_CACHE.get(key)
+    if base is None:
+        base = draw_pitch(config=pitch_config)
+        _PITCH_BASE_CACHE[key] = base
+    return base.copy()
+
+
 def render_radar(
     detections: Any,
     transformer: ViewTransformer,
@@ -88,7 +101,7 @@ def render_radar(
     import supervision as sv
 
     palette = colors or DEFAULT_COLORS
-    radar = draw_pitch(config=pitch_config)
+    radar = _get_cached_pitch_base(pitch_config)
 
     if len(detections) > 0:
         xy = detections.get_anchors_coordinates(anchor=sv.Position.BOTTOM_CENTER)

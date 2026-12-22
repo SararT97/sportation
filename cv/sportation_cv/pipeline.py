@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import queue
 import threading
 import time
 import warnings
@@ -18,7 +19,7 @@ from .ball import (
     BallDataExtractor,
     BallTracker,
     build_ball_slicer,
-    detect_ball_with_slicer,
+    detect_ball_smart,
 )
 from .config import (
     BALL_ENTITY_ID,
@@ -134,6 +135,7 @@ def _load_yolo_model(
     model_path: Path,
     device: str,
     prefer_tensorrt: bool = True,
+    task: str = "detect",
 ) -> Any:
     from ultralytics import YOLO
 
@@ -146,7 +148,7 @@ def _load_yolo_model(
     target = _resolve_accelerated_model_path(model_path, device, prefer_tensorrt=prefer_tensorrt)
     if target.suffix.lower() in (".engine", ".onnx"):
         try:
-            return YOLO(str(target), task="detect")
+            return YOLO(str(target), task=task)
         except Exception as exc:
             if target == model_path:
                 raise
@@ -284,9 +286,13 @@ def run_full_analysis_stream(
     gk_cls, pl_cls, ref_cls = _resolve_class_ids(player_detection_model)
     annotators = AnnotatorBundle.create(colors=opts.team_colors, pitch_config=pitch_config)
 
-    # 1) Collect player crops across strided frames inside the selected window
+    # 1) Collect representative player crops across ~20 evenly spaced frames (capped at 350 crops)
     window_span = max(1, (end_frame if end_frame is not None else total_video_frames) - start_frame)
-    effective_crop_stride = max(1, min(int(opts.crop_stride), max(1, window_span // 8)))
+    max_fit_crops = 350
+    target_sample_frames = 22
+    effective_crop_stride = max(1, max(int(opts.crop_stride), window_span // target_sample_frames))
+    if window_span < effective_crop_stride * 8:
+        effective_crop_stride = max(1, window_span // 8)
     _emit_progress(progress_callback, "fitting_teams", 0, max(1, window_span), "Collecting player crops...")
     crops: List[np.ndarray] = []
     crop_gen = sv.get_video_frames_generator(
@@ -308,6 +314,9 @@ def run_full_analysis_stream(
             max(1, window_span),
             f"Collected {len(crops)} player crops",
         )
+        if len(crops) >= max_fit_crops:
+            crops = crops[:max_fit_crops]
+            break
 
     team_kwargs: Dict[str, Any] = {"device": device}
     if clip_model_path:
@@ -387,6 +396,10 @@ def run_full_analysis_stream(
     thumbs_dir = Path(opts.thumbnails_dir) if opts.thumbnails_dir else None
     best_thumbs: Dict[Tuple[int, int], Tuple[float, np.ndarray]] = {}
 
+    # Per-track CLIP embedding cache: avoids redundant CLIP passes for already-locked tracks
+    track_feat_cache: Dict[int, Tuple[int, np.ndarray]] = {}
+    reid_refresh_interval = 10
+
     # 3) Main per-frame processing loop (inside [start_frame, end_frame) with stride)
     frame_gen = sv.get_video_frames_generator(
         source_path=src_str,
@@ -431,22 +444,61 @@ def run_full_analysis_stream(
             # Global ByteTrack over outfield players
             players = player_tracker.update_with_detections(players)
 
-            # Team classification + temporal majority-vote smoothing
-            player_crops = get_crops(frame, players)
-            raw_preds = team_classifier.predict(player_crops) if len(player_crops) > 0 else np.array([], dtype=int)
+            # Single-pass CLIP + track-ID caching (eliminates duplicate CLIP pass & per-frame UMAP!)
+            n_pl = len(players)
+            raw_tracker_ids = [int(t) if t is not None else -1 for t in players.tracker_id] if n_pl > 0 else []
+            needed_indices: List[int] = []
+            for idx, tid in enumerate(raw_tracker_ids):
+                cached = track_feat_cache.get(tid)
+                team_locked = tid >= 0 and team_tracker.is_locked(tid)
+                need_reid = (
+                    stable_allocator is not None
+                    and (cached is None or (frame_index - cached[0]) >= reid_refresh_interval)
+                )
+                if tid < 0 or (not team_locked) or need_reid:
+                    needed_indices.append(idx)
+
+            fresh_team_preds: Dict[int, int] = {}
+            fresh_reid_feats: Dict[int, np.ndarray] = {}
+            if needed_indices:
+                sub_dets = players[needed_indices]
+                needed_crops = get_crops(frame, sub_dets)
+                team_feats, reid_feats = team_classifier.extract_unified_features(needed_crops)
+                preds_needed = team_classifier.predict_from_features(team_feats)
+                for local_i, global_idx in enumerate(needed_indices):
+                    fresh_team_preds[global_idx] = int(preds_needed[local_i])
+                    fresh_reid_feats[global_idx] = reid_feats[local_i]
+                    tid_cur = raw_tracker_ids[global_idx]
+                    if tid_cur >= 0:
+                        track_feat_cache[tid_cur] = (frame_index, reid_feats[local_i])
 
             smoothed_teams: List[int] = []
-            raw_tracker_ids = [int(t) if t is not None else -1 for t in players.tracker_id]
             for idx, tid in enumerate(raw_tracker_ids):
-                if idx < len(raw_preds):
-                    smoothed_teams.append(team_tracker.update_team_prediction(tid, int(raw_preds[idx])))
+                if idx in fresh_team_preds:
+                    smoothed_teams.append(team_tracker.update_team_prediction(tid, fresh_team_preds[idx]))
                 else:
                     smoothed_teams.append(team_tracker.get_team(tid))
             team_ids = np.array(smoothed_teams, dtype=int)
 
-            # Stable bounded 1..max_ids_per_team jersey IDs
-            if stable_allocator is not None and jersey_extractor is not None and len(players) > 0:
-                feats = jersey_extractor.extract(frame, players)
+            # Stable bounded 1..max_ids_per_team jersey IDs (reusing unified CLIP+HSV features!)
+            if stable_allocator is not None and n_pl > 0:
+                feat_dim = 640
+                for f_arr in fresh_reid_feats.values():
+                    feat_dim = len(f_arr)
+                    break
+                else:
+                    for _, f_arr in track_feat_cache.values():
+                        feat_dim = len(f_arr)
+                        break
+                feats_list: List[np.ndarray] = []
+                for idx, tid in enumerate(raw_tracker_ids):
+                    if idx in fresh_reid_feats:
+                        feats_list.append(fresh_reid_feats[idx])
+                    elif tid in track_feat_cache:
+                        feats_list.append(track_feat_cache[tid][1])
+                    else:
+                        feats_list.append(np.zeros((feat_dim,), dtype=np.float32))
+                feats = np.stack(feats_list, axis=0)
                 jersey_ids = stable_allocator.step(
                     frame_idx=frame_index,
                     players=players,
@@ -514,10 +566,17 @@ def run_full_analysis_stream(
                     annotated, merged, labels=labels, custom_color_lookup=color_lookup
                 )
 
-            # Ball detection & Kalman tracking
+            # Ball detection & Kalman tracking (Kalman-guided single ROI + zero-loss full-grid fallback)
             ball_detections = sv.Detections.empty()
             if use_ball and ball_slicer is not None and ball_tracker is not None and ball_annotator is not None:
-                ball_detections = detect_ball_with_slicer(frame, ball_slicer, ball_tracker)
+                ball_detections = detect_ball_smart(
+                    frame,
+                    ball_detection_model,
+                    ball_slicer,
+                    ball_tracker,
+                    imgsz=opts.ball_imgsz,
+                    conf=opts.ball_conf,
+                )
                 if ball_data_extractor is not None:
                     ball_data_extractor.update(ball_detections, frame_index)
                 annotated = ball_annotator.annotate(annotated, ball_detections)
@@ -632,21 +691,23 @@ def analyze_video(
     resolved_device = resolve_device(device)
     cache = loaded_models if loaded_models is not None else {}
 
-    def _get_or_load(role: str, path: Optional[Path]) -> Any:
+    def _get_or_load(role: str, path: Optional[Path], task: str = "detect") -> Any:
         if path is None or not path.exists():
             return None
-        key = (role, str(path.resolve()), resolved_device, bool(opts.prefer_tensorrt))
+        key = (role, str(path.resolve()), resolved_device, bool(opts.prefer_tensorrt), task)
         if key not in cache:
-            cache[key] = _load_yolo_model(path, resolved_device, prefer_tensorrt=opts.prefer_tensorrt)
+            cache[key] = _load_yolo_model(
+                path, resolved_device, prefer_tensorrt=opts.prefer_tensorrt, task=task
+            )
         return cache[key]
 
     _emit_progress(progress_callback, "loading_models", 0, 1, f"Loading models on {resolved_device}...")
-    player_model = _get_or_load("player", models.player_model)
+    player_model = _get_or_load("player", models.player_model, task="detect")
     if player_model is None:
         raise FileNotFoundError(f"Player model not found: {models.player_model}")
 
-    pitch_model = _get_or_load("pitch", models.pitch_model) if opts.homography_transform else None
-    ball_model = _get_or_load("ball", models.ball_model) if opts.ball_detection else None
+    pitch_model = _get_or_load("pitch", models.pitch_model, task="detect") if opts.homography_transform else None
+    ball_model = _get_or_load("ball", models.ball_model, task="detect") if opts.ball_detection else None
 
     clip_key = ("clip", str(models.clip_model), resolved_device)
     if clip_key not in cache and loaded_models is not None:
@@ -706,13 +767,36 @@ def analyze_video(
 
     if target_video is not None:
         with sv.VideoSink(str(target_video), out_video_info) as sink:
-            for frame_idx, (annotated, frame_data, used_fallback) in enumerate(stream):
-                sink.write_frame(annotated)
-                frames_processed += 1
-                if used_fallback:
-                    fallback_count += 1
-                if opts.save_analytics_tracks and (frame_idx % max(1, opts.sample_rate_tracks) == 0):
-                    _append_csv_rows(rows, frame_idx, frame_data, opts)
+            write_q: "queue.Queue[Optional[np.ndarray]]" = queue.Queue(maxsize=24)
+            write_err: List[BaseException] = []
+
+            def _writer_worker() -> None:
+                try:
+                    while True:
+                        item = write_q.get()
+                        if item is None:
+                            break
+                        sink.write_frame(item)
+                except BaseException as exc:  # pragma: no cover
+                    write_err.append(exc)
+
+            writer_t = threading.Thread(target=_writer_worker, daemon=True, name="sportation-video-writer")
+            writer_t.start()
+            try:
+                for frame_idx, (annotated, frame_data, used_fallback) in enumerate(stream):
+                    if write_err:
+                        raise write_err[0]
+                    write_q.put(annotated)
+                    frames_processed += 1
+                    if used_fallback:
+                        fallback_count += 1
+                    if opts.save_analytics_tracks and (frame_idx % max(1, opts.sample_rate_tracks) == 0):
+                        _append_csv_rows(rows, frame_idx, frame_data, opts)
+            finally:
+                write_q.put(None)
+                writer_t.join()
+            if write_err:
+                raise write_err[0]
     else:
         for frame_idx, (_, frame_data, used_fallback) in enumerate(stream):
             frames_processed += 1

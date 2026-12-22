@@ -118,6 +118,7 @@ const I18N = {
     models_sub: "Check GPU & TensorRT status, verify YOLO weights, download official models, or compile TensorRT FP16 engines (~3x faster).",
     download_models_btn: "Download Official Models",
     optimize_models_btn: "⚡ Optimize for NVIDIA GPU (TensorRT)",
+    stop_server_btn: "⏻ Stop Server",
   },
   tr: {
     nav_hub: "Kulüp Merkezi",
@@ -236,6 +237,7 @@ const I18N = {
     models_sub: "GPU & TensorRT durumunu kontrol edin, modelleri indirin veya NVIDIA kartınız için TensorRT FP16 derleyin.",
     download_models_btn: "Resmi Modelleri İndir",
     optimize_models_btn: "⚡ NVIDIA GPU için Optimize Et (TensorRT)",
+    stop_server_btn: "⏻ Sunucuyu Durdur",
   },
 };
 
@@ -3146,6 +3148,23 @@ function bindEvents() {
       });
       showToast("TensorRT FP16 optimization started (~2-4 min)...");
       setTimeout(loadModelStatus, 1500);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  $("stopServerBtn").onclick = async () => {
+    const msg =
+      state.lang === "tr"
+        ? "Yerel Sportation sunucusu durdurulsun mu? (Daha sonra start_sportation.bat ile tekrar açabilirsiniz.)"
+        : "Stop the local Sportation server? (You can reopen it anytime via start_sportation.bat.)";
+    if (!confirm(msg)) return;
+    try {
+      await api("/api/system/shutdown", { method: "POST" });
+      showToast(
+        state.lang === "tr"
+          ? "Sunucu durduruldu — tarayıcı sekmesini kapatabilirsiniz."
+          : "Server stopped — you can close this browser tab."
+      );
     } catch (err) {
       showToast(err.message);
     }

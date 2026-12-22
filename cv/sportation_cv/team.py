@@ -209,13 +209,57 @@ class TeamTracker:
     def get_team(self, tracker_id: int) -> int:
         return self.tracker_teams.get(tracker_id, 0)
 
+    def is_locked(self, tracker_id: int, min_votes: int = 12, min_ratio: float = 0.85) -> bool:
+        """Return True once a tracker_id has strong consensus and no longer needs per-frame CLIP."""
+        votes = self.tracker_votes.get(tracker_id)
+        if not votes or len(votes) < min_votes:
+            return False
+        cur = self.tracker_teams.get(tracker_id)
+        if cur is None:
+            return False
+        agree = sum(1 for v in votes if v == cur) / len(votes)
+        return agree >= min_ratio
+
     def clear_tracker(self, tracker_id: int) -> None:
         self.tracker_votes.pop(tracker_id, None)
         self.tracker_teams.pop(tracker_id, None)
 
 
+_CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
+_CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
+
+
+def _fast_clip_pixel_values(
+    crops: List[np.ndarray],
+    device: str,
+    image_size: int = 224,
+) -> Any:
+    """Vectorized OpenCV resize -> GPU normalized tensor (3-4x faster than per-crop PIL + AutoProcessor)."""
+    import torch
+
+    n = len(crops)
+    buf = np.empty((n, image_size, image_size, 3), dtype=np.uint8)
+    for i, c in enumerate(crops):
+        if c is None or c.size == 0:
+            buf[i].fill(0)
+        else:
+            rgb = cv2.cvtColor(c, cv2.COLOR_BGR2RGB)
+            buf[i] = cv2.resize(rgb, (image_size, image_size), interpolation=cv2.INTER_LINEAR)
+
+    tensor = torch.from_numpy(buf).to(device, non_blocking=True)
+    tensor = tensor.permute(0, 3, 1, 2).float().mul_(1.0 / 255.0)
+    mean = torch.tensor(_CLIP_MEAN, device=device, dtype=torch.float32).view(1, 3, 1, 1)
+    std = torch.tensor(_CLIP_STD, device=device, dtype=torch.float32).view(1, 3, 1, 1)
+    return (tensor - mean) / std
+
+
+def _l2_normalize_rows(arr: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(arr, axis=1, keepdims=True) + 1e-9
+    return (arr / norms).astype(np.float32)
+
+
 class TeamClassifier:
-    """Unsupervised two-team classifier using CLIP Vision embeddings + HSV + UMAP + KMeans."""
+    """Unsupervised two-team classifier using CLIP Vision + HSV + UMAP/KMeans + fast linear head."""
 
     def __init__(
         self,
@@ -240,17 +284,21 @@ class TeamClassifier:
             self.features_model = CLIPVisionModel.from_pretrained(clip_model_path).to(device)
             self.features_model.eval()
             self.processor = AutoProcessor.from_pretrained(clip_model_path)
+        self._image_size = int(getattr(getattr(self.features_model, "config", None), "image_size", 224) or 224)
         self.reducer = umap.UMAP(n_components=3, random_state=42)
         self.cluster_model = KMeans(n_clusters=2, n_init="auto", random_state=42)
+        self._linear_head: Optional[Any] = None
         self._is_fitted = False
         self.swap_labels = False
         self.fit_labels: Optional[np.ndarray] = None
 
-    def extract_features(self, crops: List[np.ndarray]) -> np.ndarray:
-        import supervision as sv
+    def extract_clip_embeddings(self, crops: List[np.ndarray]) -> np.ndarray:
+        """Extract raw CLIP pooler embeddings `(N, D)` with fast GPU preprocessing & FP16 autocast."""
         import torch
 
-        pillow_imgs = [sv.cv2_to_pillow(c) for c in crops]
+        if not crops:
+            return np.empty((0, 512), dtype=np.float32)
+
         emb_list: List[np.ndarray] = []
         amp_ctx = (
             torch.amp.autocast("cuda", dtype=torch.float16)
@@ -258,35 +306,75 @@ class TeamClassifier:
             else nullcontext()
         )
         with torch.inference_mode(), amp_ctx:
-            for batch in create_batches(pillow_imgs, self.batch_size):
-                inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
-                outputs = self.features_model(**inputs)
-                emb_list.append(outputs.pooler_output.float().cpu().numpy())
+            for batch in create_batches(crops, self.batch_size):
+                pixel_values = _fast_clip_pixel_values(batch, self.device, image_size=self._image_size)
+                outputs = self.features_model(pixel_values=pixel_values)
+                if hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
+                    emb = outputs.pooler_output.float().cpu().numpy()
+                else:
+                    emb = outputs.last_hidden_state.mean(dim=1).float().cpu().numpy()
+                emb_list.append(emb)
+        return np.concatenate(emb_list, axis=0).astype(np.float32)
 
-        embeddings = np.concatenate(emb_list, axis=0)
-        hsv_feats = np.stack([compute_hsv_histogram(c) for c in crops], axis=0)
-        return np.concatenate([embeddings, hsv_feats], axis=1)
+    def extract_unified_features(self, crops: List[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        """Single CLIP pass returning `(team_features, reid_l2_features)` to avoid duplicate inference."""
+        if not crops:
+            return np.empty((0, 640), dtype=np.float32), np.empty((0, 640), dtype=np.float32)
+        clip_raw = self.extract_clip_embeddings(crops)
+        hsv_feats = np.stack([compute_hsv_histogram(c) for c in crops], axis=0).astype(np.float32)
+        team_feats = np.concatenate([clip_raw, hsv_feats], axis=1).astype(np.float32)
+        clip_norm = _l2_normalize_rows(clip_raw)
+        reid_feats = _l2_normalize_rows(np.concatenate([clip_norm, hsv_feats], axis=1))
+        return team_feats, reid_feats
+
+    def extract_features(self, crops: List[np.ndarray]) -> np.ndarray:
+        team_feats, _ = self.extract_unified_features(crops)
+        return team_feats
 
     def fit(self, crops: List[np.ndarray]) -> None:
         if len(crops) < 4:
             self._is_fitted = False
             self.fit_labels = None
+            self._linear_head = None
             return
         data = self.extract_features(crops).astype(np.float32)
         projections = self.reducer.fit_transform(data)
         self.cluster_model.fit(projections)
         self.fit_labels = np.asarray(self.cluster_model.labels_).astype(int)
+
+        # Fit fast deterministic linear classifier (<0.05ms/frame) on UMAP+KMeans cluster labels
+        self._linear_head = None
+        if len(np.unique(self.fit_labels)) == 2:
+            try:
+                from sklearn.linear_model import LogisticRegression
+
+                clf = LogisticRegression(max_iter=300, C=1.0, random_state=42)
+                clf.fit(_l2_normalize_rows(data), self.fit_labels)
+                self._linear_head = clf
+            except Exception:
+                self._linear_head = None
         self._is_fitted = True
+
+    def predict_from_features(self, data: np.ndarray) -> np.ndarray:
+        """Predict team labels from precomputed `[clip_raw, hsv]` features (skips CPU UMAP.transform)."""
+        if len(data) == 0:
+            return np.array([], dtype=int)
+        if not self._is_fitted:
+            return np.zeros(len(data), dtype=int)
+        if self._linear_head is not None:
+            preds = self._linear_head.predict(_l2_normalize_rows(data)).astype(int)
+        else:
+            projections = self.reducer.transform(data.astype(np.float32))
+            preds = self.cluster_model.predict(projections).astype(int)
+        return (1 - preds) if self.swap_labels else preds
 
     def predict(self, crops: List[np.ndarray]) -> np.ndarray:
         if not crops:
             return np.array([], dtype=int)
         if not self._is_fitted:
             return np.zeros(len(crops), dtype=int)
-        data = self.extract_features(crops).astype(np.float32)
-        projections = self.reducer.transform(data)
-        preds = self.cluster_model.predict(projections).astype(int)
-        return (1 - preds) if self.swap_labels else preds
+        data = self.extract_features(crops)
+        return self.predict_from_features(data)
 
 
 class JerseyFeatureExtractor:
@@ -338,13 +426,11 @@ class JerseyFeatureExtractor:
         return img[top:bottom, x1:x2]
 
     def _clip_embed_batch(self, crops: List[np.ndarray]) -> np.ndarray:
-        import supervision as sv
         import torch
 
-        pillow_imgs = [
-            sv.cv2_to_pillow(c if c.size > 0 else np.zeros((4, 4, 3), dtype=np.uint8))
-            for c in crops
-        ]
+        if not crops:
+            return np.empty((0, 512), dtype=np.float32)
+        img_size = int(getattr(getattr(self.clip, "config", None), "image_size", 224) or 224)
         emb_batches: List[np.ndarray] = []
         amp_ctx = (
             torch.amp.autocast("cuda", dtype=torch.float16)
@@ -352,15 +438,14 @@ class JerseyFeatureExtractor:
             else nullcontext()
         )
         with torch.inference_mode(), amp_ctx:
-            for batch in create_batches(pillow_imgs, self.batch_size):
-                inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
-                outputs = self.clip(**inputs)
+            for batch in create_batches(crops, self.batch_size):
+                pixel_values = _fast_clip_pixel_values(batch, self.device, image_size=img_size)
+                outputs = self.clip(pixel_values=pixel_values)
                 if hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
                     emb = outputs.pooler_output.float().cpu().numpy()
                 else:
                     emb = outputs.last_hidden_state.mean(dim=1).float().cpu().numpy()
-                norms = np.linalg.norm(emb, axis=1, keepdims=True) + 1e-9
-                emb_batches.append((emb / norms).astype(np.float32))
+                emb_batches.append(_l2_normalize_rows(emb))
         return np.concatenate(emb_batches, axis=0)
 
     def extract(self, frame: np.ndarray, detections: Any) -> np.ndarray:

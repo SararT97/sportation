@@ -211,3 +211,14 @@ def test_custom_stadium_pitch_dimensions_in_ml_pipeline(tmp_path: Path) -> None:
     hm = compute_heatmap_grid(df, fps=25.0, team_id=0, pitch_length_cm=10000.0, pitch_width_cm=6500.0)
     assert hm["pitch_length_m"] == 100.0
     assert hm["pitch_width_m"] == 65.0
+
+    # Verify direction detection uses custom pitch_length_cm
+    gk_rows = [
+        {"frame": f, "team_id": -2, "tracker_id": -2, "position_x": 4900.0, "position_y": 3250.0}
+        for f in range(5)
+    ]
+    dirs_short = detect_attack_directions(pd.DataFrame(gk_rows), pitch_length_cm=9600.0)
+    dirs_long = detect_attack_directions(pd.DataFrame(gk_rows), pitch_length_cm=10500.0)
+    # 4900 cm is RIGHT of center on a 96m pitch (4800 cm), but LEFT of center on a 105m pitch (5250 cm)
+    assert dirs_short["team_0_attacks_right"] is False
+    assert dirs_long["team_0_attacks_right"] is True

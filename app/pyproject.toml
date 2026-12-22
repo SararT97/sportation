@@ -10,15 +10,15 @@ readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.10"
 dependencies = [
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.30.0",
-    "python-multipart>=0.0.12",
-    "pydantic>=2.7.0",
-    "python-dotenv>=1.0.0",
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.30.0,<1.0.0",
+    "python-multipart>=0.0.12,<1.0.0",
+    "pydantic>=2.7.0,<3.0.0",
+    "python-dotenv>=1.0.0,<2.0.0",
 ]
 
 [project.optional-dependencies]
-desktop = ["pywebview>=5.1"]
+desktop = ["pywebview>=5.1,<7.0"]
 
 [project.scripts]
 sportation-app = "sportation_app.__main__:main"

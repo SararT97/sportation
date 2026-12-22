@@ -521,3 +521,9 @@ def test_stadium_dimensions_club_onboarding_and_hub_linking(tmp_path: Path) -> N
     assert free_r.json()["profile"]["workspace_mode"] == "free"
     assert free_r.json()["profile"]["selected_club"] is None
     assert client.get("/api/hub").json()["mode"] == "free"
+
+    # 8) Health includes single-instance app tag & shutdown endpoint responds cleanly
+    h = client.get("/api/health").json()
+    assert h["status"] == "ok" and h["app"] == "sportation" and isinstance(h["pid"], int)
+    sh = client.post("/api/system/shutdown")
+    assert sh.status_code == 200 and sh.json()["status"] == "shutting_down"

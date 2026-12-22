@@ -5,10 +5,13 @@ from __future__ import annotations
 import base64
 import importlib.util
 import mimetypes
+import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -540,7 +543,31 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     # ------------------------------------------------------------------
     @app.get("/api/health")
     def health() -> Dict[str, Any]:
-        return {"status": "ok", "version": "0.1.0"}
+        return {
+            "status": "ok",
+            "app": "sportation",
+            "version": "0.6.0",
+            "pid": os.getpid(),
+        }
+
+    @app.post("/api/system/shutdown")
+    def shutdown_server(request: Request) -> Dict[str, Any]:
+        client_host = request.client.host if request.client else ""
+        if client_host not in ("127.0.0.1", "::1", "localhost", "testclient", ""):
+            raise HTTPException(status_code=403, detail="Shutdown is only allowed from localhost.")
+
+        srv = getattr(app.state, "uvicorn_server", None)
+
+        def _stop_later() -> None:
+            time.sleep(0.25)
+            if srv is not None:
+                srv.should_exit = True
+            else:
+                os.kill(os.getpid(), signal.SIGINT)
+
+        if client_host != "testclient":
+            threading.Thread(target=_stop_later, daemon=True).start()
+        return {"status": "shutting_down", "pid": os.getpid()}
 
     @app.get("/api/models/status")
     def models_status() -> Dict[str, Any]:

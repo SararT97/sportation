@@ -17,7 +17,12 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-echo [Sportation] Starting Match Analyzer at http://127.0.0.1:8000 ...
-echo [Sportation] Keep this window open while using Sportation. Press Ctrl+C to stop.
-".venv\Scripts\python.exe" -m sportation_app %*
-pause
+REM Single-instance check: if Sportation is already running, just open the browser tab and close this window!
+".venv\Scripts\python.exe" -m sportation_app --check-only %*
+if not errorlevel 1 (
+    exit /b 0
+)
+
+REM Launch ONE minimized server window in the taskbar (never spawns duplicates)
+start "Sportation Match Analyzer Server" /MIN cmd /c ""%~dp0.venv\Scripts\python.exe" -m sportation_app %* || pause"
+exit /b 0

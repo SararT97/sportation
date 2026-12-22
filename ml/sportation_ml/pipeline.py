@@ -121,7 +121,11 @@ def analyze_match_csv(
 
     # 3) Attack direction detection & running distances / speed zones / sprints
     _emit(progress_callback, "ml_distances", 3, total_steps, "Detecting attack directions & running metrics...")
-    directions = detect_attack_directions(df, override_team0_attacks_right=opts.team_0_attacks_right)
+    directions = detect_attack_directions(
+        df,
+        override_team0_attacks_right=opts.team_0_attacks_right,
+        pitch_length_cm=opts.pitch_length_cm,
+    )
     running_csv = data_dir / "running_distances.csv"
     running_df = calculate_running_distances(df, output_path=running_csv, fps=opts.fps)
     data_files["running_distances"] = running_csv
@@ -230,15 +234,33 @@ def analyze_match_csv(
             (0, opts.team_0_name, opts.team_0_color),
             (1, opts.team_1_name, opts.team_1_color),
         ):
-            hm = plot_team_heatmap(df, tid, charts_dir, team_name=t_name, stride=opts.heatmap_stride)
+            hm = plot_team_heatmap(
+                df, tid, charts_dir,
+                team_name=t_name,
+                stride=opts.heatmap_stride,
+                pitch_length_cm=opts.pitch_length_cm,
+                pitch_width_cm=opts.pitch_width_cm,
+            )
             if hm:
                 charts[f"heatmap_team_{tid}"] = hm
 
-            pm = plot_team_passes(pass_coords_df, tid, charts_dir, team_name=t_name, color=t_col)
+            pm = plot_team_passes(
+                pass_coords_df, tid, charts_dir,
+                team_name=t_name,
+                color=t_col,
+                pitch_length_cm=opts.pitch_length_cm,
+                pitch_width_cm=opts.pitch_width_cm,
+            )
             if pm:
                 charts[f"passes_team_{tid}"] = pm
 
-            pn = plot_passing_network(df, pass_coords_df, tid, charts_dir, team_name=t_name, team_color=t_col)
+            pn = plot_passing_network(
+                df, pass_coords_df, tid, charts_dir,
+                team_name=t_name,
+                team_color=t_col,
+                pitch_length_cm=opts.pitch_length_cm,
+                pitch_width_cm=opts.pitch_width_cm,
+            )
             if pn:
                 charts[f"passing_network_team_{tid}"] = pn
 
@@ -251,12 +273,18 @@ def analyze_match_csv(
                 team_name=t_name,
                 team_color=t_col,
                 opponent_color=opts.team_1_color if tid == 0 else opts.team_0_color,
+                pitch_length_cm=opts.pitch_length_cm,
+                pitch_width_cm=opts.pitch_width_cm,
             )
             if dt:
                 charts[f"defensive_transition_team_{tid}"] = dt
 
         top4 = plot_four_featured_players(
-            df, charts_dir, team_0_name=opts.team_0_name, team_1_name=opts.team_1_name
+            df, charts_dir,
+            team_0_name=opts.team_0_name,
+            team_1_name=opts.team_1_name,
+            pitch_length_cm=opts.pitch_length_cm,
+            pitch_width_cm=opts.pitch_width_cm,
         )
         if top4:
             charts["comparison_top_4_players"] = top4
@@ -269,6 +297,8 @@ def analyze_match_csv(
             team_0_color=opts.team_0_color,
             team_1_color=opts.team_1_color,
             expansion_factor=opts.expansion_factor,
+            pitch_length_cm=opts.pitch_length_cm,
+            pitch_width_cm=opts.pitch_width_cm,
         )
         if avg_p:
             charts["average_positions"] = avg_p

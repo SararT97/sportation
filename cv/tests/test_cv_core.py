@@ -279,3 +279,76 @@ def test_dynamic_stadium_pitch_dimensions_scale_vertices() -> None:
     opts = PipelineOptions(pitch_length_m=101.0, pitch_width_m=68.0)
     assert opts.pitch_length_m == 101.0
     assert opts.pitch_width_m == 68.0
+
+
+def test_team_tracker_lock_and_kalman_ball_roi_fallback() -> None:
+    # 1) TeamTracker.is_locked triggers after >=12 consistent votes
+    tt = TeamTracker(window_size=20, confidence_threshold=0.6)
+    for _ in range(11):
+        tt.update_team_prediction(42, 1)
+    assert tt.is_locked(42) is False
+    tt.update_team_prediction(42, 1)
+    assert tt.is_locked(42) is True
+
+    # 2) BallKalmanTracker.predict_next_xy returns prediction while locked, None after >5 misses
+    kt = BallKalmanTracker()
+    assert kt.predict_next_xy() is None
+    kt.update_points(np.array([[500.0, 400.0]], dtype=np.float32))
+    kt.update_points(np.array([[510.0, 405.0]], dtype=np.float32))
+    pred = kt.predict_next_xy()
+    assert pred is not None
+    assert pred[0] > 500.0 and pred[1] > 400.0
+    for _ in range(6):
+        kt.update_points(np.empty((0, 2), dtype=np.float32))
+    assert kt.predict_next_xy() is None
+
+    # 3) detect_ball_smart uses ROI on hit and falls back to slicer on ROI miss
+    from sportation_cv.ball import BallTracker, detect_ball_smart
+    import supervision as sv
+
+    bt = BallTracker()
+    bt.kalman_tracker.update_points(np.array([[600.0, 500.0]], dtype=np.float32))
+
+    calls = {"roi": 0, "slicer": 0}
+
+    class _FakeBox:
+        def __init__(self, xyxy):
+            self._xyxy = xyxy
+
+    def _make_dets(xyxy):
+        if len(xyxy) == 0:
+            return sv.Detections.empty()
+        return sv.Detections(
+            xyxy=np.array(xyxy, dtype=np.float32),
+            confidence=np.ones(len(xyxy), dtype=np.float32),
+            class_id=np.zeros(len(xyxy), dtype=int),
+        )
+
+    def fake_slicer(frame):
+        calls["slicer"] += 1
+        return _make_dets([[100.0, 100.0, 120.0, 120.0]])
+
+    # Case A: ROI returns a detection -> slicer is NOT called
+    roi_hits = {"return_hit": True}
+
+    def fake_ball_model(crop, imgsz=640, conf=0.6, verbose=False):
+        calls["roi"] += 1
+        return ["HIT" if roi_hits["return_hit"] else "MISS"]
+
+    orig_from_ultra = sv.Detections.from_ultralytics
+    try:
+        sv.Detections.from_ultralytics = staticmethod(
+            lambda r: _make_dets([[310.0, 310.0, 330.0, 330.0]]) if r == "HIT" else _make_dets([])
+        )
+        frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        d_hit = detect_ball_smart(frame, fake_ball_model, fake_slicer, bt)
+        assert len(d_hit) == 1
+        assert calls["roi"] == 1 and calls["slicer"] == 0
+
+        # Case B: ROI misses -> automatically falls back to full slicer on same frame!
+        roi_hits["return_hit"] = False
+        d_miss = detect_ball_smart(frame, fake_ball_model, fake_slicer, bt)
+        assert len(d_miss) == 1
+        assert calls["roi"] == 2 and calls["slicer"] == 1
+    finally:
+        sv.Detections.from_ultralytics = orig_from_ultra

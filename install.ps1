@@ -71,9 +71,11 @@ $VenvPip = Join-Path $VenvDir "Scripts\pip.exe"
 
 & $VenvPy -m pip install --upgrade pip --quiet
 
+$Constraints = Join-Path $RepoRoot "constraints.txt"
+
 # 3. Install ML + Match Analyzer UI
 Write-Host "[3/5] Installing ML Analytics & Match Analyzer UI..." -ForegroundColor Yellow
-& $VenvPip install -e "$RepoRoot\ml" -e "$RepoRoot\app"
+& $VenvPip install -c $Constraints -e "$RepoRoot\ml" -e "$RepoRoot\app"
 
 # 4. Install CV + GPU-aware PyTorch
 if (-not $LightMode) {
@@ -85,7 +87,7 @@ if (-not $LightMode) {
                 $HasNvidia = $true
                 Write-Host "[4/5] NVIDIA GPU detected: $gpuName" -ForegroundColor Green
                 Write-Host "      Installing CUDA-accelerated PyTorch (cu124)..." -ForegroundColor Yellow
-                & $VenvPip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+                & $VenvPip install "torch>=2.3.0,<3.0.0" "torchvision>=0.18.0,<1.0.0" --index-url https://download.pytorch.org/whl/cu124
             }
         } catch {}
     }
@@ -95,7 +97,7 @@ if (-not $LightMode) {
     }
 
     Write-Host "      Installing Computer Vision engine (sportation-cv)..." -ForegroundColor Yellow
-    & $VenvPip install -e "$RepoRoot\cv"
+    & $VenvPip install -c $Constraints -e "$RepoRoot\cv"
 } else {
     Write-Host "[4/5] LightMode enabled: skipping CV & PyTorch (CSV & Demo modes ready)." -ForegroundColor Yellow
 }

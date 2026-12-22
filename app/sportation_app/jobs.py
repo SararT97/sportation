@@ -25,37 +25,40 @@ from sportation_ml import (
 
 
 def _transcode_video_for_browser(video_path: Path) -> None:
-    """Convert OpenCV mp4v output to browser-native H.264 + faststart when ffmpeg is installed."""
+    """Convert OpenCV mp4v output to browser-native H.264 + faststart (NVENC GPU first, libx264 fallback)."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not video_path.is_file():
         return
     tmp_out = video_path.with_suffix(".h264.mp4")
+    encoder_attempts = [
+        # Hardware NVIDIA NVENC (~10-15x faster on RTX GPUs, visually identical H.264)
+        ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", "-pix_fmt", "yuv420p"],
+        # Universal CPU fallback
+        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"],
+    ]
     try:
-        proc = subprocess.run(
-            [
-                ffmpeg,
-                "-y",
-                "-i",
-                str(video_path),
-                "-c:v",
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-crf",
-                "23",
-                "-pix_fmt",
-                "yuv420p",
-                "-movflags",
-                "+faststart",
-                "-an",
-                str(tmp_out),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=600,
-        )
-        if proc.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 0:
-            tmp_out.replace(video_path)
+        for enc_flags in encoder_attempts:
+            if tmp_out.exists():
+                tmp_out.unlink(missing_ok=True)
+            proc = subprocess.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-i",
+                    str(video_path),
+                    *enc_flags,
+                    "-movflags",
+                    "+faststart",
+                    "-an",
+                    str(tmp_out),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=600,
+            )
+            if proc.returncode == 0 and tmp_out.is_file() and tmp_out.stat().st_size > 0:
+                tmp_out.replace(video_path)
+                return
     except Exception:
         pass
     finally:
