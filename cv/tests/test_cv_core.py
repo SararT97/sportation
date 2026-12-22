@@ -303,8 +303,8 @@ def test_team_tracker_lock_and_kalman_ball_roi_fallback() -> None:
     assert kt.predict_next_xy() is None
 
     # 3) detect_ball_smart uses ROI on hit and falls back to slicer on ROI miss
+    sv = pytest.importorskip("supervision")
     from sportation_cv.ball import BallTracker, detect_ball_smart
-    import supervision as sv
 
     bt = BallTracker()
     bt.kalman_tracker.update_points(np.array([[600.0, 500.0]], dtype=np.float32))

@@ -137,7 +137,7 @@ jobs:
       - name: Run lightweight unit & API tests (cv, ml, app)
         run: |
           if [ -d cv/tests ] || [ -d ml/tests ] || [ -d app/tests ]; then
-            pip install --quiet -c constraints.txt pytest numpy opencv-python-headless pandas scipy matplotlib seaborn scikit-learn fastapi httpx python-multipart uvicorn
+            pip install --quiet -c constraints.txt pytest numpy opencv-python-headless pandas scipy matplotlib seaborn scikit-learn supervision fastapi httpx python-multipart uvicorn
             PYTHONPATH=cv:ml:app pytest -q
           else
             echo "No test suites present yet; skipping pytest."
