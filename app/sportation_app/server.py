@@ -133,6 +133,14 @@ class CustomTeamPayload(BaseModel):
     away_color: str = "#F8FAFC"
 
 
+class StadiumPayload(BaseModel):
+    stadium: str = Field(..., min_length=1, max_length=100)
+    city: Optional[str] = None
+    pitch_length_m: float = Field(default=105.0, ge=80.0, le=130.0)
+    pitch_width_m: float = Field(default=68.0, ge=45.0, le=95.0)
+    team_id: Optional[str] = None
+
+
 class ManualRosterPlayerPayload(BaseModel):
     team_name: str
     league_id: Optional[str] = None
@@ -426,6 +434,50 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             "clash": detect_kit_clash(color_a, color_b),
             "lab_distance": color_distance_lab(color_a, color_b),
         }
+
+    # ------------------------------------------------------------------
+    # Stadiums & Pitch Dimensions Manager (CRUD)
+    # ------------------------------------------------------------------
+    @app.get("/api/stadiums")
+    def list_stadiums() -> Dict[str, Any]:
+        return {"stadiums": catalog_store.list_stadiums()}
+
+    @app.post("/api/stadiums")
+    def create_stadium(payload: StadiumPayload) -> Dict[str, Any]:
+        try:
+            st = catalog_store.upsert_stadium(
+                stadium=payload.stadium,
+                city=payload.city,
+                pitch_length_m=payload.pitch_length_m,
+                pitch_width_m=payload.pitch_width_m,
+                team_id=payload.team_id,
+            )
+            return {"stadium": st, "stadiums": catalog_store.list_stadiums()}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.patch("/api/stadiums/{stadium_id}")
+    def update_stadium(stadium_id: str, payload: StadiumPayload) -> Dict[str, Any]:
+        try:
+            st = catalog_store.upsert_stadium(
+                stadium=payload.stadium,
+                city=payload.city,
+                pitch_length_m=payload.pitch_length_m,
+                pitch_width_m=payload.pitch_width_m,
+                team_id=payload.team_id,
+                stadium_id=stadium_id,
+            )
+            return {"stadium": st, "stadiums": catalog_store.list_stadiums()}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/stadiums/{stadium_id}")
+    def delete_stadium(stadium_id: str) -> Dict[str, Any]:
+        try:
+            res = catalog_store.delete_stadium(stadium_id)
+            return {**res, "stadiums": catalog_store.list_stadiums()}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/leagues/overview")
     def get_leagues_overview() -> Dict[str, Any]:

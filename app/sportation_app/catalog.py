@@ -81,16 +81,18 @@ class LeagueCatalogStore:
 
     def _read_custom(self) -> Dict[str, Any]:
         if not self.custom_path.is_file():
-            return {"custom_leagues": [], "custom_teams": {}}
+            return {"custom_leagues": [], "custom_teams": {}, "custom_stadiums": [], "deleted_stadium_ids": []}
         try:
             data = json.loads(self.custom_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 data.setdefault("custom_leagues", [])
                 data.setdefault("custom_teams", {})
+                data.setdefault("custom_stadiums", [])
+                data.setdefault("deleted_stadium_ids", [])
                 return data
         except (OSError, json.JSONDecodeError):
             pass
-        return {"custom_leagues": [], "custom_teams": {}}
+        return {"custom_leagues": [], "custom_teams": {}, "custom_stadiums": [], "deleted_stadium_ids": []}
 
     def _write_custom(self, data: Dict[str, Any]) -> None:
         tmp = self.custom_path.with_suffix(".tmp")
@@ -133,7 +135,12 @@ class LeagueCatalogStore:
                 pass
 
         extra_teams_map = custom.get("custom_teams", {})
-        stadium_by_tid = self._stadiums.get("by_team_id", {})
+        eff_stadiums = self._effective_stadiums(custom)
+        stadium_by_tid: Dict[str, Dict[str, Any]] = {}
+        for st in eff_stadiums:
+            tid = st.get("team_id")
+            if tid:
+                stadium_by_tid[tid] = st
         for c in countries:
             for lg in c.get("leagues", []):
                 lid = lg["id"]
@@ -145,23 +152,199 @@ class LeagueCatalogStore:
                     for et in extras:
                         if et["id"] not in existing_ids:
                             lg["teams"].append(et)
-                # Attach real stadium name & pitch dimensions to every team
+                # Attach real stadium name & pitch dimensions to every team (custom overrides win)
                 for tm in lg["teams"]:
                     st = stadium_by_tid.get(tm["id"])
                     if st:
-                        tm.setdefault("stadium", st["stadium"])
-                        tm.setdefault("pitch_length_m", float(st["pitch_length_m"]))
-                        tm.setdefault("pitch_width_m", float(st["pitch_width_m"]))
+                        tm["stadium"] = st["stadium"]
+                        tm["pitch_length_m"] = float(st["pitch_length_m"])
+                        tm["pitch_width_m"] = float(st["pitch_width_m"])
                         if st.get("city"):
-                            tm.setdefault("stadium_city", st["city"])
+                            tm["stadium_city"] = st["city"]
                         if st.get("source"):
-                            tm.setdefault("stadium_source", st["source"])
+                            tm["stadium_source"] = st["source"]
                     else:
                         tm.setdefault("stadium", None)
                         tm.setdefault("pitch_length_m", 105.0)
                         tm.setdefault("pitch_width_m", 68.0)
 
         return countries
+
+    def _effective_stadiums(self, custom: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """Merge built-in stadiums with user custom stadiums/overrides and deletions."""
+        c_data = custom if custom is not None else self._read_custom()
+        deleted = set(c_data.get("deleted_stadium_ids") or [])
+        overrides_by_id: Dict[str, Dict[str, Any]] = {}
+        pure_custom: List[Dict[str, Any]] = []
+
+        builtin_ids: set[str] = set()
+        raw_builtin: List[Dict[str, Any]] = []
+        for tid, st in self._stadiums.get("by_team_id", {}).items():
+            sid = f"builtin-{tid}"
+            builtin_ids.add(sid)
+            raw_builtin.append(
+                {
+                    "id": sid,
+                    "stadium": st["stadium"],
+                    "city": st.get("city") or "",
+                    "pitch_length_m": float(st.get("pitch_length_m") or 105.0),
+                    "pitch_width_m": float(st.get("pitch_width_m") or 68.0),
+                    "team_id": tid,
+                    "source": st.get("source") or "Built-in",
+                    "is_custom": False,
+                    "is_override": False,
+                }
+            )
+        for idx, st in enumerate(self._stadiums.get("extra_venues", [])):
+            sid = f"extra-{idx}"
+            builtin_ids.add(sid)
+            raw_builtin.append(
+                {
+                    "id": sid,
+                    "stadium": st["stadium"],
+                    "city": st.get("city") or "",
+                    "pitch_length_m": float(st.get("pitch_length_m") or 105.0),
+                    "pitch_width_m": float(st.get("pitch_width_m") or 68.0),
+                    "team_id": None,
+                    "source": st.get("source") or "Built-in",
+                    "is_custom": False,
+                    "is_override": False,
+                }
+            )
+
+        for cst in c_data.get("custom_stadiums") or []:
+            sid = str(cst.get("id") or "")
+            if not sid:
+                continue
+            item = {
+                "id": sid,
+                "stadium": str(cst.get("stadium") or "").strip(),
+                "city": str(cst.get("city") or "").strip(),
+                "pitch_length_m": float(cst.get("pitch_length_m") or 105.0),
+                "pitch_width_m": float(cst.get("pitch_width_m") or 68.0),
+                "team_id": (cst.get("team_id") or "").strip() or None,
+                "source": "Custom",
+                "is_custom": sid not in builtin_ids,
+                "is_override": sid in builtin_ids,
+            }
+            if sid in builtin_ids:
+                overrides_by_id[sid] = item
+            else:
+                pure_custom.append(item)
+
+        out: List[Dict[str, Any]] = []
+        # Pure custom stadiums first so user-created venues are immediately visible
+        out.extend(pure_custom)
+        for b in raw_builtin:
+            if b["id"] in deleted:
+                continue
+            out.append(overrides_by_id.get(b["id"], b))
+        return out
+
+    def list_stadiums(self) -> List[Dict[str, Any]]:
+        """Return all stadiums enriched with linked team & league metadata."""
+        with self._lock:
+            custom = self._read_custom()
+            countries = self._merged_countries()
+            stadiums = self._effective_stadiums(custom)
+
+        team_lookup: Dict[str, Dict[str, str]] = {}
+        for c in countries:
+            for lg in c.get("leagues", []):
+                for tm in lg.get("teams", []):
+                    team_lookup[tm["id"]] = {
+                        "team_name": tm["name"],
+                        "league_name": lg["name"],
+                        "country_name": c["name"],
+                    }
+
+        enriched: List[Dict[str, Any]] = []
+        for st in stadiums:
+            row = dict(st)
+            tinfo = team_lookup.get(st.get("team_id") or "")
+            row["team_name"] = tinfo["team_name"] if tinfo else None
+            row["league_name"] = tinfo["league_name"] if tinfo else None
+            row["country_name"] = tinfo["country_name"] if tinfo else None
+            enriched.append(row)
+        return enriched
+
+    def upsert_stadium(
+        self,
+        stadium: str,
+        pitch_length_m: float = 105.0,
+        pitch_width_m: float = 68.0,
+        city: Optional[str] = None,
+        team_id: Optional[str] = None,
+        stadium_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Create a new custom stadium or edit an existing built-in/custom stadium."""
+        clean_name = (stadium or "").strip()[:100]
+        if not clean_name:
+            raise ValueError("Stadium name cannot be empty.")
+        clean_len = round(max(80.0, min(130.0, float(pitch_length_m or 105.0))), 1)
+        clean_wid = round(max(45.0, min(95.0, float(pitch_width_m or 68.0))), 1)
+        clean_city = (city or "").strip()[:60]
+        clean_tid = (team_id or "").strip() or None
+        sid = (stadium_id or "").strip() or f"st-{uuid.uuid4().hex[:6]}"
+
+        with self._lock:
+            custom = self._read_custom()
+            # Un-hide if editing a previously deleted built-in stadium
+            custom["deleted_stadium_ids"] = [d for d in custom.get("deleted_stadium_ids", []) if d != sid]
+            entry = {
+                "id": sid,
+                "stadium": clean_name,
+                "city": clean_city,
+                "pitch_length_m": clean_len,
+                "pitch_width_m": clean_wid,
+                "team_id": clean_tid,
+                "source": "Custom",
+            }
+            existing = custom.get("custom_stadiums", [])
+            replaced = False
+            for i, item in enumerate(existing):
+                if item.get("id") == sid:
+                    existing[i] = entry
+                    replaced = True
+                    break
+            if not replaced:
+                existing.append(entry)
+            custom["custom_stadiums"] = existing
+            self._write_custom(custom)
+
+        for row in self.list_stadiums():
+            if row["id"] == sid:
+                return row
+        return entry
+
+    def delete_stadium(self, stadium_id: str) -> Dict[str, Any]:
+        """Delete a custom stadium, revert an edited built-in, or hide a built-in stadium."""
+        sid = (stadium_id or "").strip()
+        if not sid:
+            raise KeyError("Stadium ID required.")
+        with self._lock:
+            custom = self._read_custom()
+            before = list(custom.get("custom_stadiums", []))
+            after = [s for s in before if s.get("id") != sid]
+            removed_custom = len(after) < len(before)
+            custom["custom_stadiums"] = after
+
+            is_builtin = sid.startswith("builtin-") or sid.startswith("extra-")
+            if is_builtin:
+                if removed_custom:
+                    # Reverting an overridden built-in back to its original official value
+                    action = "reverted"
+                else:
+                    if sid not in custom["deleted_stadium_ids"]:
+                        custom["deleted_stadium_ids"].append(sid)
+                    action = "deleted"
+            else:
+                if not removed_custom:
+                    raise KeyError(f"Stadium not found: {sid}")
+                action = "deleted"
+
+            self._write_custom(custom)
+        return {"deleted": True, "id": sid, "action": action}
 
     def find_team(
         self,
@@ -205,9 +388,8 @@ class LeagueCatalogStore:
         """Resolve exact pitch meters from venue name or home team, defaulting to FIFA 105x68m."""
         v_clean = (venue_name or "").strip().lower()
         if v_clean:
-            all_st = list(self._stadiums.get("by_team_id", {}).values()) + list(
-                self._stadiums.get("extra_venues", [])
-            )
+            with self._lock:
+                all_st = self._effective_stadiums()
             for st in all_st:
                 st_name = str(st.get("stadium") or "").lower()
                 if st_name and (v_clean in st_name or st_name in v_clean):

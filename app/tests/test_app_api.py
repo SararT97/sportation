@@ -527,3 +527,38 @@ def test_stadium_dimensions_club_onboarding_and_hub_linking(tmp_path: Path) -> N
     assert h["status"] == "ok" and h["app"] == "sportation" and isinstance(h["pid"], int)
     sh = client.post("/api/system/shutdown")
     assert sh.status_code == 200 and sh.json()["status"] == "shutting_down"
+
+    # 9) Stadium Manager CRUD (add custom pitch, edit built-in club stadium, revert & delete)
+    st_list = client.get("/api/stadiums").json()["stadiums"]
+    assert any(s["stadium"] == "Recep Tayyip Erdoğan Stadyumu" and s["pitch_length_m"] == 104.0 for s in st_list)
+
+    created = client.post(
+        "/api/stadiums",
+        json={"stadium": "Florya Training Pitch 1", "city": "İstanbul", "pitch_length_m": 100.0, "pitch_width_m": 64.0},
+    )
+    assert created.status_code == 200
+    cid = created.json()["stadium"]["id"]
+    assert created.json()["stadium"]["is_custom"] is True
+
+    # Edit built-in Galatasaray stadium -> immediately propagates to catalog teams
+    edited = client.patch(
+        "/api/stadiums/builtin-tur-sl-gs",
+        json={"stadium": "RAMS Park (Custom)", "city": "İstanbul", "pitch_length_m": 104.5, "pitch_width_m": 67.5, "team_id": "tur-sl-gs"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["stadium"]["is_override"] is True
+    sl_teams = client.get("/api/catalog/leagues/tur-sl/teams").json()["teams"]
+    gs_team = next(t for t in sl_teams if t["id"] == "tur-sl-gs")
+    assert gs_team["stadium"] == "RAMS Park (Custom)" and gs_team["pitch_length_m"] == 104.5
+
+    # Revert built-in override back to official TFF value (105.0 x 68.0)
+    rev = client.delete("/api/stadiums/builtin-tur-sl-gs")
+    assert rev.status_code == 200 and rev.json()["action"] == "reverted"
+    sl_teams2 = client.get("/api/catalog/leagues/tur-sl/teams").json()["teams"]
+    gs_team2 = next(t for t in sl_teams2 if t["id"] == "tur-sl-gs")
+    assert gs_team2["stadium"] == "RAMS Park" and gs_team2["pitch_length_m"] == 105.0
+
+    # Permanently delete custom stadium
+    del_c = client.delete(f"/api/stadiums/{cid}")
+    assert del_c.status_code == 200 and del_c.json()["action"] == "deleted"
+    assert not any(s["id"] == cid for s in del_c.json()["stadiums"])

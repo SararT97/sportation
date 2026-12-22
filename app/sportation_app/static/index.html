@@ -340,7 +340,13 @@
 
               <!-- Stadium & Exact Pitch Dimensions (Auto-filled from Home Team, Editable) -->
               <div class="pitch-row-box">
-                <div class="form-row three-col">
+                <div class="form-row four-col">
+                  <div class="field">
+                    <label data-i18n="saved_stadium_label">Saved Stadium</label>
+                    <select id="videoStadiumSelect">
+                      <option value="">-- Pick Saved Stadium --</option>
+                    </select>
+                  </div>
                   <div class="field">
                     <label data-i18n="stadium_label">Stadium / Venue</label>
                     <input type="text" name="stadium_name" id="videoStadiumName" placeholder="e.g. RAMS Park / Anfield" />
@@ -517,7 +523,13 @@
               </div>
             </div>
 
-            <div class="form-row three-col">
+            <div class="form-row four-col">
+              <div class="field">
+                <label data-i18n="saved_stadium_label">Saved Stadium</label>
+                <select id="csvStadiumSelect">
+                  <option value="">-- Pick Saved Stadium --</option>
+                </select>
+              </div>
               <div class="field">
                 <label data-i18n="stadium_label">Stadium / Venue</label>
                 <input type="text" name="stadium_name" id="csvStadiumName" placeholder="e.g. Stamford Bridge" />
@@ -1213,6 +1225,67 @@
 
                 <div class="roster-list" id="rosterList"></div>
               </div>
+            </div>
+          </div>
+
+          <!-- Stadiums & Pitch Dimensions Manager (Add / Edit / Delete) -->
+          <div class="card">
+            <div class="card-head-row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
+              <div>
+                <h3 style="margin:0" data-i18n="stadiums_mgr_title">🏟 Stadiums &amp; Pitch Dimensions Manager</h3>
+                <span class="hint-text" data-i18n="stadiums_mgr_sub">
+                  Add custom stadiums or training pitches, edit dimensions for any club, or remove entries. Changes immediately calibrate CV homography &amp; ML metrics.
+                </span>
+              </div>
+              <input type="text" id="stadiumSearchInput" class="lib-search" placeholder="Search stadium, city, or club..." style="width:230px" />
+            </div>
+
+            <form id="stadiumCrudForm" class="stadium-crud-form">
+              <input type="hidden" id="stEditId" />
+              <div class="form-row stadium-form-grid">
+                <div class="field">
+                  <label data-i18n="stadium_label">Stadium / Venue</label>
+                  <input type="text" id="stNameInput" placeholder="e.g. Florya Training Pitch 1" required />
+                </div>
+                <div class="field">
+                  <label data-i18n="city_label">City</label>
+                  <input type="text" id="stCityInput" placeholder="e.g. İstanbul" />
+                </div>
+                <div class="field">
+                  <label data-i18n="pitch_length_label">Pitch Length (m)</label>
+                  <input type="number" id="stLengthInput" value="105" min="80" max="130" step="0.5" required />
+                </div>
+                <div class="field">
+                  <label data-i18n="pitch_width_label">Pitch Width (m)</label>
+                  <input type="number" id="stWidthInput" value="68" min="45" max="95" step="0.5" required />
+                </div>
+                <div class="field">
+                  <label data-i18n="st_link_club_label">Link to Club (Optional)</label>
+                  <input type="text" id="stTeamIdInput" placeholder="Club ID (optional)" list="stClubsDatalist" />
+                  <datalist id="stClubsDatalist"></datalist>
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top:10px">
+                <button type="submit" class="btn btn-primary btn-sm" id="stSaveBtn" data-i18n="st_add_btn">+ Add Stadium</button>
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="stCancelEditBtn">Cancel Edit</button>
+                <span class="hint-text" id="stEditModeHint"></span>
+              </div>
+            </form>
+
+            <div class="table-wrap stadium-table-wrap" style="margin-top:14px">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Stadium</th>
+                    <th>City</th>
+                    <th>Linked Club</th>
+                    <th>Dimensions</th>
+                    <th>Source</th>
+                    <th style="text-align:right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="stadiumsTableBody"></tbody>
+              </table>
             </div>
           </div>
         </section>

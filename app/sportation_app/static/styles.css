@@ -1922,5 +1922,25 @@ input[type="color"] {
   margin-top: 8px;
 }
 
+/* Stadium Manager CRUD */
+.stadium-crud-form {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 14px;
+}
+.stadium-form-grid {
+  grid-template-columns: 1.6fr 1fr 0.8fr 0.8fr 1.2fr;
+}
+@media (max-width: 980px) {
+  .stadium-form-grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+.stadium-table-wrap {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
 
 

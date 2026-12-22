@@ -21,6 +21,12 @@ const I18N = {
     hub_standings_title: "Live League Standings",
     hub_squad_title: "Squad Roster",
     stadium_label: "Stadium / Venue",
+    saved_stadium_label: "Saved Stadium",
+    city_label: "City",
+    st_link_club_label: "Link to Club (Optional)",
+    st_add_btn: "+ Add Stadium",
+    stadiums_mgr_title: "🏟 Stadiums & Pitch Dimensions Manager",
+    stadiums_mgr_sub: "Add custom stadiums or training pitches, edit dimensions for any club, or remove entries. Changes immediately calibrate CV homography & ML metrics.",
     pitch_length_label: "Pitch Length (m)",
     pitch_width_label: "Pitch Width (m)",
     pitch_dim_hint: "Real stadium pitch dimensions calibrate 2D homography, sprint speed, and running distance accuracy (editable).",
@@ -140,6 +146,12 @@ const I18N = {
     hub_standings_title: "Canlı Puan Durumu",
     hub_squad_title: "Takım Kadrosu",
     stadium_label: "Stadyum / Saha",
+    saved_stadium_label: "Kayıtlı Stadyum",
+    city_label: "Şehir",
+    st_link_club_label: "Kulübe Bağla (Opsiyonel)",
+    st_add_btn: "+ Stadyum Ekle",
+    stadiums_mgr_title: "🏟 Stadyumlar & Saha Ölçüleri Yönetimi",
+    stadiums_mgr_sub: "Özel stadyum veya antrenman sahası ekleyin, mevcut kulüplerin saha ölçülerini düzenleyin ya da silin. Değişiklikler CV homografisi ve ML metriklerine anında yansır.",
     pitch_length_label: "Saha Uzunluğu (m)",
     pitch_width_label: "Saha Genişliği (m)",
     pitch_dim_hint: "Gerçek stadyum ölçüleri 2B homografi, sprint hızı ve koşu mesafesi doğruluğunu kalibre eder (düzenlenebilir).",
@@ -274,6 +286,8 @@ const state = {
   hubData: null,
   hubFxFilter: "all",
   hubFxSearch: "",
+  stadiums: [],
+  stadiumSearch: "",
   jobs: [],
   jobFilter: "all",
   jobLeagueFilter: "all",
@@ -696,6 +710,131 @@ function renderTeamSelectors() {
   delete state.leagueTeamsCache["custom-club"];
   if ($("videoLeagueSelect")?.value === "custom-club") onLeagueSelected("video", "custom-club");
   syncSwatches();
+}
+
+// =========================================================================
+// Stadiums & Pitch Dimensions Manager (Add / Edit / Delete)
+// =========================================================================
+async function loadStadiums() {
+  try {
+    const data = await api("/api/stadiums");
+    state.stadiums = data.stadiums || [];
+    populateStadiumPickers();
+    renderStadiumsManager();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function populateStadiumPickers() {
+  const list = state.stadiums || [];
+  ["videoStadiumSelect", "csvStadiumSelect"].forEach((id) => {
+    const sel = $(id);
+    if (!sel) return;
+    sel.innerHTML = `<option value="">-- ${state.lang === "tr" ? "Kayıtlı Stadyum Seç" : "Pick Saved Stadium"} (${list.length}) --</option>`;
+    list.forEach((st) => {
+      const opt = document.createElement("option");
+      opt.value = st.id;
+      const clubTag = st.team_name ? ` — ${st.team_name}` : st.city ? ` — ${st.city}` : "";
+      opt.textContent = `${st.stadium} (${st.pitch_length_m}×${st.pitch_width_m}m)${clubTag}`;
+      sel.appendChild(opt);
+    });
+  });
+
+  // Populate club ID datalist from known stadiums for convenient linking
+  const dl = $("stClubsDatalist");
+  if (dl) {
+    dl.innerHTML = "";
+    const seen = new Set();
+    list.forEach((st) => {
+      if (st.team_id && !seen.has(st.team_id)) {
+        seen.add(st.team_id);
+        const opt = document.createElement("option");
+        opt.value = st.team_id;
+        opt.label = st.team_name ? `${st.team_name} (${st.league_name || ""})` : st.team_id;
+        dl.appendChild(opt);
+      }
+    });
+  }
+}
+
+function resetStadiumForm() {
+  $("stEditId").value = "";
+  $("stNameInput").value = "";
+  $("stCityInput").value = "";
+  $("stLengthInput").value = "105";
+  $("stWidthInput").value = "68";
+  $("stTeamIdInput").value = "";
+  $("stSaveBtn").textContent = state.lang === "tr" ? "+ Stadyum Ekle" : "+ Add Stadium";
+  $("stCancelEditBtn").classList.add("hidden");
+  $("stEditModeHint").textContent = "";
+}
+
+function renderStadiumsManager() {
+  const tbody = $("stadiumsTableBody");
+  if (!tbody) return;
+  const q = (state.stadiumSearch || "").trim().toLowerCase();
+  const rows = (state.stadiums || []).filter((st) => {
+    if (!q) return true;
+    return `${st.stadium} ${st.city || ""} ${st.team_name || ""} ${st.league_name || ""} ${st.source || ""}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  tbody.innerHTML = "";
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint">No matching stadiums found.</td></tr>`;
+    return;
+  }
+
+  rows.forEach((st) => {
+    const tr = document.createElement("tr");
+    const clubTxt = st.team_name
+      ? `${st.team_name}${st.league_name ? ` <span class="hint-text">(${st.league_name})</span>` : ""}`
+      : `<span class="hint-text">—</span>`;
+    const badgeCls = st.is_custom || st.is_override ? "status-badge" : "meta-chip";
+    const delLabel = st.is_override ? (state.lang === "tr" ? "↺ Sıfırla" : "↺ Reset") : (state.lang === "tr" ? "Sil" : "Delete");
+    tr.innerHTML = `
+      <td><strong>${st.stadium}</strong></td>
+      <td>${st.city || "—"}</td>
+      <td>${clubTxt}</td>
+      <td><code>${st.pitch_length_m}m × ${st.pitch_width_m}m</code></td>
+      <td><span class="${badgeCls}">${st.source || "Built-in"}</span></td>
+      <td style="text-align:right;white-space:nowrap">
+        <button type="button" class="btn btn-secondary btn-sm st-edit-btn">✎</button>
+        <button type="button" class="btn btn-danger btn-sm st-del-btn">${delLabel}</button>
+      </td>
+    `;
+    tr.querySelector(".st-edit-btn").onclick = () => {
+      $("stEditId").value = st.id;
+      $("stNameInput").value = st.stadium || "";
+      $("stCityInput").value = st.city || "";
+      $("stLengthInput").value = st.pitch_length_m || 105;
+      $("stWidthInput").value = st.pitch_width_m || 68;
+      $("stTeamIdInput").value = st.team_id || "";
+      $("stSaveBtn").textContent = state.lang === "tr" ? "Değişiklikleri Kaydet" : "Save Stadium Changes";
+      $("stCancelEditBtn").classList.remove("hidden");
+      $("stEditModeHint").textContent = `Editing: ${st.stadium}`;
+      $("stNameInput").focus();
+    };
+    tr.querySelector(".st-del-btn").onclick = async () => {
+      const msg = st.is_override
+        ? `Reset "${st.stadium}" back to official default dimensions?`
+        : `Delete stadium "${st.stadium}"?`;
+      if (!confirm(msg)) return;
+      try {
+        const resp = await api(`/api/stadiums/${encodeURIComponent(st.id)}`, { method: "DELETE" });
+        state.stadiums = resp.stadiums || [];
+        state.leagueTeamsCache = {};
+        populateStadiumPickers();
+        renderStadiumsManager();
+        showToast(resp.action === "reverted" ? `Reverted ${st.stadium} to default.` : `Deleted ${st.stadium}.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+    tbody.appendChild(tr);
+  });
 }
 
 // =========================================================================
@@ -2368,6 +2507,59 @@ function bindEvents() {
     $("videoFixtureBanner").classList.add("hidden");
   };
 
+  // Saved Stadium quick-pickers in New Match Analysis (Video & CSV)
+  ["video", "csv"].forEach((mode) => {
+    const sel = $(`${mode}StadiumSelect`);
+    if (sel) {
+      sel.onchange = () => {
+        const st = (state.stadiums || []).find((s) => s.id === sel.value);
+        if (!st) return;
+        $(`${mode}StadiumName`).value = st.stadium;
+        $(`${mode}PitchLength`).value = st.pitch_length_m;
+        $(`${mode}PitchWidth`).value = st.pitch_width_m;
+      };
+    }
+  });
+
+  // Stadium Manager CRUD events (Club & Squad Studio)
+  $("stadiumSearchInput").oninput = (e) => {
+    state.stadiumSearch = e.target.value;
+    renderStadiumsManager();
+  };
+  $("stCancelEditBtn").onclick = resetStadiumForm;
+  $("stadiumCrudForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const editId = $("stEditId").value.trim();
+    const payload = {
+      stadium: $("stNameInput").value,
+      city: $("stCityInput").value || null,
+      pitch_length_m: Number($("stLengthInput").value) || 105,
+      pitch_width_m: Number($("stWidthInput").value) || 68,
+      team_id: $("stTeamIdInput").value.trim() || null,
+    };
+    try {
+      const resp = editId
+        ? await api(`/api/stadiums/${encodeURIComponent(editId)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await api("/api/stadiums", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+      state.stadiums = resp.stadiums || [];
+      state.leagueTeamsCache = {};
+      populateStadiumPickers();
+      renderStadiumsManager();
+      resetStadiumForm();
+      showToast(editId ? `Updated ${resp.stadium.stadium}!` : `Added stadium: ${resp.stadium.stadium}!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   // Country -> League -> Team cascading selectors (Video, CSV, Assign)
   $("videoCountrySelect").onchange = () => populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video");
   $("videoLeagueSelect").onchange = () => onLeagueSelected("video", $("videoLeagueSelect").value);
@@ -3207,7 +3399,7 @@ function setupDropzone(zoneId, inputId, labelId, onFile) {
 async function init() {
   applyLanguage(state.lang);
   bindEvents();
-  await Promise.all([loadClubProfile(), loadCatalog(), loadJobs(), loadModelStatus()]);
+  await Promise.all([loadClubProfile(), loadCatalog(), loadStadiums(), loadJobs(), loadModelStatus()]);
   if (!state.clubProfile?.onboarding_completed) {
     await applyHashRoute();
     await openOnboardingModal();
