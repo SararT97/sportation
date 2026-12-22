@@ -16,9 +16,10 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0"></a>
+  <a href="https://github.com/SararT97/sportation/actions/workflows/ci.yml"><img src="https://github.com/SararT97/sportation/actions/workflows/ci.yml/badge.svg" alt="CI Checks"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen.svg" alt="PRs Welcome"></a>
   <a href="#quick-installation"><img src="https://img.shields.io/badge/Setup-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Docker-528dff.svg" alt="Setup"></a>
-  <a href="#visual-showcase"><img src="https://img.shields.io/badge/Pipeline-CV%20%2B%20ML%20%2B%20Local%20Studio-51d9c1.svg" alt="Pipeline"></a>
+  <a href="#visual-showcase"><img src="https://img.shields.io/badge/RTX%204090-26%2B%20FPS%20TensorRT%20FP16-51d9c1.svg" alt="TensorRT FP16 Speed"></a>
 </p>
 
 ---
@@ -35,14 +36,73 @@
 
 **Sportation** turns raw football match footage into actionable physical and tactical intelligence—running **100% locally on your club's own computer or GPU server** so match footage, squad rosters, and club branding stay completely private.
 
-- **Computer Vision Engine (`cv/`)**: Detects players, goalkeepers, referees, ball (`InferenceSlicer` + Kalman filter), and pitch keypoints/homography; classifies teams automatically (CLIP + HSV + UMAP/KMeans + sliding-window `TeamTracker`); assigns bounded `1..12` stable player IDs (`StableIDAllocator`); and projects every player onto a 105m × 68m 2D tactical radar.
-- **Machine Learning & Tactical Analytics (`ml/`)**: Extracts per-player and team running distances, ball possession percentages, pass maps, weighted passing networks, pass zone distributions (defensive / middle / attacking thirds), spatial heatmaps, average formation positions, shots & crosses, defensive transition shapes, and natural-language tactical Q&A.
-- **Club-Ready Match Analyzer Studio (`app/`)**: Local Web & Native Desktop UI with drag-and-drop video upload (or direct local path for 2–6 GB full matches), fast CSV mode, 1-click sample demo, **custom Club Logo & Squad Roster Studio**, CV Tracker ID → real player mapping, range-streaming video review with timestamped markers, and EN/TR interface.
+- **Real-Time Computer Vision Engine (`cv/`)**: Detects players, goalkeepers, referees, ball (Kalman-guided ROI + zero-loss `InferenceSlicer` fallback), and 32 pitch keypoints calibrated to **real stadium pitch dimensions** (e.g., Anfield `101×68 m`, Stamford Bridge `103×67 m`, Craven Cottage `100×65 m`, RAMS Park `105×68 m`). Uses TensorRT FP16 + single-pass cached CLIP Vision + Lab jersey color matching (`TeamTracker`) + bounded `1..12` `StableIDAllocator` + NVENC H.264 — running at **26+ FPS (faster than real-time 1080p `stride=1`)** on an RTX 4090.
+- **Machine Learning & Tactical Analytics (`ml/`)**: Computes stadium-calibrated running distances, 5 speed zones & sprint counts, possession momentum timelines, automatic goalkeeper attack-direction detection, weighted passing networks, pass zone thirds, team width/depth/compactness (convex hull m²) & defensive line height, shots & crosses, and natural-language tactical Q&A.
+- **Club-Ready Match Analyzer Studio (`app/`)**:
+  - **Club Mode & Live Club Hub (`#/hub`)** or **Free Multi-Team Analyst Mode**: Pick your club on first launch to auto-apply club colors, load live league standings, full 34–38 matchweek fixtures with **1-click fixture video upload**, and weekly analyzed performance trends.
+  - **Live Squad Rosters & Tracker ID Mapping**: Auto-fetches official squads from the web (cached locally with `↻ Update` & `+ Add Player Manually`) and pairs them with real player crop thumbnails.
+  - **Built-in Stadiums & Pitch Dimensions Manager**: 98+ preloaded stadiums (including verified TFF & Premier League dimensions) plus full in-app Add / Edit / Delete support for training grounds and lower-division pitches.
 
 ---
 
 ## Visual Showcase
 
+### Match Analyzer Studio — Live Application Interface
+
+<p align="center">
+  <img src="docs/assets/ui/tactical_replay.png" alt="Sportation 2D Tactical Replay Synced with Broadcast Video" width="920" />
+  <br />
+  <strong>Video-Synced 2D Tactical Replay</strong> — <em>Annotated broadcast footage side-by-side with an interactive stadium-calibrated 2D pitch featuring convex hulls, dashed defensive lines, motion trails, pass arrows, and clickable player profiles.</em>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/ui/match_overview.png" alt="Match Dashboard Overview" width="100%" />
+      <br />
+      <strong>Match Dashboard Overview</strong><br />
+      <sub>Real-time KPIs, clickable Possession Momentum Timeline, Team Tactical Shape Averages, stadium calibration badge, and 1-click PDF/JSON/CSV export.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/ui/club_hub.png" alt="Club Hub with Live League Standings and Matchweek Fixtures" width="100%" />
+      <br />
+      <strong>Live Club Hub &amp; Matchweek Tracker</strong><br />
+      <sub>Automatic club theme, live league standings, home stadium dimensions, and 1-click fixture-linked match video analysis across the entire season.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/ui/interactive_charts.png" alt="Interactive Pitch Heatmaps, Pass Network and Defensive Line Chart" width="100%" />
+      <br />
+      <strong>Interactive Heatmaps, Pass Network &amp; Team Shape</strong><br />
+      <sub>Offline Apache ECharts 5 pitch heatmaps with time-range sliders, clickable player pass networks, and minute-by-minute defensive line height.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/ui/players_squad.png" alt="Players Table with Live Web Squad Mapping and Thumbnails" width="100%" />
+      <br />
+      <strong>Players, Real Crop Thumbnails &amp; Live Squad Mapping</strong><br />
+      <sub>Auto-fetched club rosters mapped directly to CV Tracker IDs, paired with distance, avg/max speed, sprints, high-intensity meters, passes &amp; radar compare.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/ui/analyze_wizard.png" alt="3-Step New Match Analysis Wizard" width="100%" />
+      <br />
+      <strong>3-Step Local Match Analysis Wizard</strong><br />
+      <sub>Country → League → Team catalog with automatic kit-clash detection, saved stadium pitch dimensions (editable), jersey eyedropper, and quality presets.</sub>
+    </td>
+    <td align="center" width="50%" valign="top">
+      <img src="docs/assets/coach_assistant.jpg" alt="Sportation Tactical Assistant for Coaches" width="100%" />
+      <br />
+      <strong>Tactical Match Assistant (Offline + Optional LLM)</strong><br />
+      <sub>Query measured possession, top runners, pass accuracy, and pitch zones directly from your local match report with clickable <code>#player</code> links.</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>High-Resolution Exportable Tactical Charts (Click to expand PNG Gallery)</strong></summary>
+<br />
 <table>
   <tr>
     <td align="center" width="50%">
@@ -69,12 +129,7 @@
     </td>
   </tr>
 </table>
-
-<p align="center">
-  <img src="docs/assets/coach_assistant.jpg" alt="Sportation Tactical Assistant for Coaches" width="680" />
-  <br />
-  <em>Ask the built-in Tactical Assistant questions about possession, top runners, pass accuracy, and pitch zones directly from your analyzed match data.</em>
-</p>
+</details>
 
 ---
 
