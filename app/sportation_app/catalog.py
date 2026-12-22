@@ -152,6 +152,10 @@ class LeagueCatalogStore:
                         tm.setdefault("stadium", st["stadium"])
                         tm.setdefault("pitch_length_m", float(st["pitch_length_m"]))
                         tm.setdefault("pitch_width_m", float(st["pitch_width_m"]))
+                        if st.get("city"):
+                            tm.setdefault("stadium_city", st["city"])
+                        if st.get("source"):
+                            tm.setdefault("stadium_source", st["source"])
                     else:
                         tm.setdefault("stadium", None)
                         tm.setdefault("pitch_length_m", 105.0)

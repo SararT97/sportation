@@ -71,30 +71,36 @@
             { "id": "tur-sl-ant", "name": "Antalyaspor", "short_name": "ANT", "home_color": "#E11D48", "away_color": "#F8FAFC" },
             { "id": "tur-sl-kon", "name": "Konyaspor", "short_name": "KON", "home_color": "#15803D", "away_color": "#F8FAFC" },
             { "id": "tur-sl-kay", "name": "Kayserispor", "short_name": "KAY", "home_color": "#FACC15", "away_color": "#DC2626" },
-            { "id": "tur-sl-siv", "name": "Sivasspor", "short_name": "SIV", "home_color": "#DC2626", "away_color": "#F8FAFC" },
             { "id": "tur-sl-ala", "name": "Alanyaspor", "short_name": "ALA", "home_color": "#F97316", "away_color": "#16A34A" },
             { "id": "tur-sl-riz", "name": "Çaykur Rizespor", "short_name": "RIZ", "home_color": "#16A34A", "away_color": "#2563EB" },
             { "id": "tur-sl-gfk", "name": "Gaziantep FK", "short_name": "GFK", "home_color": "#DC2626", "away_color": "#18181B" },
             { "id": "tur-sl-eyp", "name": "Eyüpspor", "short_name": "EYP", "home_color": "#7E22CE", "away_color": "#FACC15" },
-            { "id": "tur-sl-bod", "name": "Bodrum FK", "short_name": "BOD", "home_color": "#16A34A", "away_color": "#F8FAFC" },
-            { "id": "tur-sl-hat", "name": "Hatayspor", "short_name": "HAT", "home_color": "#881337", "away_color": "#F8FAFC" },
-            { "id": "tur-sl-ads", "name": "Adana Demirspor", "short_name": "ADS", "home_color": "#1D4ED8", "away_color": "#38BDF8" }
+            { "id": "tur-1l-koc", "name": "Kocaelispor", "short_name": "KOC", "home_color": "#15803D", "away_color": "#18181B" },
+            { "id": "tur-1l-gen", "name": "Gençlerbirliği", "short_name": "GEN", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-1l-kar", "name": "Fatih Karagümrük", "short_name": "FKG", "home_color": "#DC2626", "away_color": "#18181B" }
           ]
         },
         {
           "id": "tur-1l",
           "name": "TFF 1. Lig",
           "teams": [
-            { "id": "tur-1l-koc", "name": "Kocaelispor", "short_name": "KOC", "home_color": "#15803D", "away_color": "#18181B" },
-            { "id": "tur-1l-kar", "name": "Fatih Karagümrük", "short_name": "FKG", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-sl-siv", "name": "Sivasspor", "short_name": "SIV", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-bod", "name": "Bodrum FK", "short_name": "BOD", "home_color": "#16A34A", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-hat", "name": "Hatayspor", "short_name": "HAT", "home_color": "#881337", "away_color": "#F8FAFC" },
+            { "id": "tur-sl-ads", "name": "Adana Demirspor", "short_name": "ADS", "home_color": "#1D4ED8", "away_color": "#38BDF8" },
             { "id": "tur-1l-ank", "name": "MKE Ankaragücü", "short_name": "AG", "home_color": "#1E3A8A", "away_color": "#FACC15" },
-            { "id": "tur-1l-gen", "name": "Gençlerbirliği", "short_name": "GEN", "home_color": "#DC2626", "away_color": "#18181B" },
             { "id": "tur-1l-ist", "name": "İstanbulspor", "short_name": "IST", "home_color": "#FACC15", "away_color": "#18181B" },
             { "id": "tur-1l-erz", "name": "Erzurumspor FK", "short_name": "ERZ", "home_color": "#2563EB", "away_color": "#F8FAFC" },
             { "id": "tur-1l-ban", "name": "Bandırmaspor", "short_name": "BAN", "home_color": "#7F1D1D", "away_color": "#F8FAFC" },
             { "id": "tur-1l-sak", "name": "Sakaryaspor", "short_name": "SAK", "home_color": "#15803D", "away_color": "#18181B" },
             { "id": "tur-1l-pen", "name": "Pendikspor", "short_name": "PEN", "home_color": "#DC2626", "away_color": "#F8FAFC" },
-            { "id": "tur-1l-bol", "name": "Boluspor", "short_name": "BOL", "home_color": "#DC2626", "away_color": "#F8FAFC" }
+            { "id": "tur-1l-bol", "name": "Boluspor", "short_name": "BOL", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-umr", "name": "Ümraniyespor", "short_name": "UMR", "home_color": "#DC2626", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-kec", "name": "Ankara Keçiörengücü", "short_name": "KEC", "home_color": "#7E22CE", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-amd", "name": "Amedspor", "short_name": "AMD", "home_color": "#15803D", "away_color": "#DC2626" },
+            { "id": "tur-1l-cor", "name": "Çorum FK", "short_name": "COR", "home_color": "#DC2626", "away_color": "#18181B" },
+            { "id": "tur-1l-man", "name": "Manisa FK", "short_name": "MAN", "home_color": "#18181B", "away_color": "#F8FAFC" },
+            { "id": "tur-1l-erk", "name": "Esenler Erokspor", "short_name": "ERK", "home_color": "#15803D", "away_color": "#FACC15" }
           ]
         }
       ]
