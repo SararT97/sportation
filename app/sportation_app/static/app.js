@@ -18,6 +18,9 @@ const I18N = {
     add_custom_btn: "+ Custom League / Team",
     league_team_avgs: "Club Performance Averages (Analyzed Matches)",
     league_matches_title: "Analyzed Matches",
+    manual_player_btn: "+ Add Player Manually",
+    import_web_btn: "⬇ Fetch Squad from Web",
+    bulk_paste_btn: "📋 Bulk Paste",
     recent_matches: "Match Library",
     no_matches: "No analyzed matches yet.",
     quick_demo: "Run 1-Click Sample Demo",
@@ -110,6 +113,9 @@ const I18N = {
     add_custom_btn: "+ Özel Lig / Takım",
     league_team_avgs: "Takım Performans Ortalamaları (Analiz Edilen Maçlar)",
     league_matches_title: "Analiz Edilen Maçlar",
+    manual_player_btn: "+ Manuel Oyuncu Ekle",
+    import_web_btn: "⬇ İnternetten Kadro Çek",
+    bulk_paste_btn: "📋 Toplu Yapıştır",
     recent_matches: "Maç Kütüphanesi",
     no_matches: "Henüz analiz edilmiş maç yok.",
     quick_demo: "Tek Tıkla Örnek Maç Demosu",
@@ -227,6 +233,7 @@ const state = {
   activeReplay: null,
   activeTimeline: null,
   activeEvents: [],
+  activeRosters: { 0: null, 1: null }, // live fetched/cached squads for current match
   activeDashTab: "overview",
   pollTimer: null,
   modelStatus: null,
@@ -1038,6 +1045,69 @@ async function loadInteractivePayloads(jobId) {
   renderEventsList();
   setupHeatmapFilters();
   if (state.activeDashTab === "charts") renderChartsTabInteractive();
+  // Fetch both teams' live squads ONCE on load (served from 7-day local cache thereafter)
+  if (state.activeJob) {
+    loadMatchRosters(state.activeJob, false);
+  }
+}
+
+async function fetchSingleTeamRoster(job, slotIdx, refresh = false) {
+  const name = slotIdx === 0 ? job.team_0_name : job.team_1_name;
+  const metaEl = $(`rosterMeta${slotIdx}`);
+  if (metaEl) metaEl.textContent = refresh ? "Updating from web..." : "Loading squad...";
+  try {
+    const params = new URLSearchParams({ team: name, refresh: String(Boolean(refresh)) });
+    if (job.league_id) params.set("league", job.league_id);
+    const data = await api(`/api/rosters/fetch?${params.toString()}`);
+    if (state.activeJobId !== job.id) return;
+    state.activeRosters[slotIdx] = data;
+    renderMatchRosterBar(job);
+    if (state.activeSummary) renderPlayersTable(job, state.activeSummary);
+    if (refresh) {
+      showToast(
+        data.players?.length
+          ? `Updated ${data.team_name}: ${data.players.length} players (${data.source})`
+          : `No online squad found for ${name} — you can add players manually.`
+      );
+    }
+  } catch {
+    if (metaEl) metaEl.textContent = "Offline / Manual";
+  }
+}
+
+async function loadMatchRosters(job, refresh = false) {
+  state.activeRosters = { 0: null, 1: null };
+  renderMatchRosterBar(job);
+  await Promise.all([
+    fetchSingleTeamRoster(job, 0, refresh),
+    fetchSingleTeamRoster(job, 1, refresh),
+  ]);
+}
+
+function renderMatchRosterBar(job) {
+  if (!job) return;
+  [0, 1].forEach((idx) => {
+    const name = idx === 0 ? job.team_0_name : job.team_1_name;
+    const color = idx === 0 ? job.team_0_color : job.team_1_color;
+    const r = state.activeRosters[idx];
+    if ($(`rosterName${idx}`)) $(`rosterName${idx}`).textContent = name;
+    if ($(`rosterDot${idx}`)) $(`rosterDot${idx}`).style.background = color || "#528dff";
+    if ($(`rosterMeta${idx}`)) {
+      if (!r) {
+        $(`rosterMeta${idx}`).textContent = "Loading...";
+      } else if (r.players?.length) {
+        const src = r.cached ? `${r.source} • cached` : r.source;
+        $(`rosterMeta${idx}`).textContent = `${r.players.length} players (${src})`;
+      } else {
+        $(`rosterMeta${idx}`).textContent = "0 found — add manually";
+      }
+    }
+  });
+  const mSel = $("manualPlayerTeam");
+  if (mSel && mSel.options.length >= 2) {
+    mSel.options[0].textContent = job.team_0_name || "Team A";
+    mSel.options[1].textContent = job.team_1_name || "Team B";
+  }
 }
 
 function renderDashboard() {
@@ -1422,10 +1492,43 @@ function renderPlayersTable(job, summary) {
   const tbody = $("playersTableBody");
   const filterTeam = $("playerTeamFilter").value;
   const sortBy = $("playerSortSelect").value;
+  renderMatchRosterBar(job);
 
-  const allSquadPlayers = [];
-  (state.clubProfile?.teams || []).forEach((t) => {
-    (t.players || []).forEach((p) => allSquadPlayers.push({ teamName: t.name, ...p }));
+  // Build map of already-assigned player names per team so analysts spot duplicates immediately
+  const assignedByTeam = { 0: new Map(), 1: new Map() };
+  Object.entries(job.player_mappings || {}).forEach(([k, info]) => {
+    const [tidStr, pidStr] = k.split(":");
+    const tid = Number(tidStr);
+    if ((tid === 0 || tid === 1) && info?.name) {
+      assignedByTeam[tid].set(info.name.toLowerCase(), Number(pidStr));
+    }
+  });
+
+  // Club Studio squads (matched to Team 0 / Team 1 by name if present, else shown in Other Squads)
+  const clubTeams = state.clubProfile?.teams || [];
+  const getPrimarySquad = (teamIdx, teamName) => {
+    const merged = [];
+    const seen = new Set();
+    const pushPlayer = (pl) => {
+      const k = (pl.name || "").toLowerCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      merged.push(pl);
+    };
+    // 1) Club Studio team with matching name (if user customized it)
+    const lowerName = (teamName || "").trim().toLowerCase();
+    const matchedClub = clubTeams.find((t) => (t.name || "").trim().toLowerCase() === lowerName);
+    if (matchedClub) (matchedClub.players || []).forEach(pushPlayer);
+    // 2) Live web-fetched + manual match squad
+    const live = state.activeRosters[teamIdx]?.players || [];
+    live.forEach(pushPlayer);
+    merged.sort((a, b) => (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name));
+    return merged;
+  };
+
+  const otherClubPlayers = [];
+  clubTeams.forEach((t) => {
+    (t.players || []).forEach((p) => otherClubPlayers.push({ teamName: t.name, ...p }));
   });
 
   let rows = [...(summary.players || [])];
@@ -1459,13 +1562,58 @@ function renderPlayersTable(job, summary) {
     const select = document.createElement("select");
     select.onclick = (e) => e.stopPropagation();
     select.innerHTML = `<option value="">-- Unassigned (#${p.player_id}) --</option>`;
-    allSquadPlayers.forEach((sp) => {
+
+    const primarySquad = getPrimarySquad(p.team_id, teamMeta.name);
+    let matchedSelected = false;
+
+    if (primarySquad.length) {
+      const grp = document.createElement("optgroup");
+      grp.label = `${teamMeta.name} (${primarySquad.length})`;
+      primarySquad.forEach((sp) => {
+        const opt = document.createElement("option");
+        opt.value = JSON.stringify({ name: sp.name, number: sp.number ?? null, position: sp.position || "MID" });
+        const assignedPid = assignedByTeam[p.team_id]?.get(sp.name.toLowerCase());
+        const dupTag = assignedPid != null && assignedPid !== p.player_id ? ` ✓ (#${assignedPid})` : "";
+        const numPrefix = sp.number != null ? `#${sp.number} ` : "";
+        opt.textContent = `${numPrefix}${sp.name} (${sp.position || "MID"})${dupTag}`;
+        if (p.display_name && p.display_name.toLowerCase() === sp.name.toLowerCase()) {
+          opt.selected = true;
+          matchedSelected = true;
+        }
+        grp.appendChild(opt);
+      });
+      select.appendChild(grp);
+    }
+
+    if (otherClubPlayers.length) {
+      const grp2 = document.createElement("optgroup");
+      grp2.label = "Club Studio Squads";
+      otherClubPlayers.forEach((sp) => {
+        const opt = document.createElement("option");
+        opt.value = JSON.stringify({ name: sp.name, number: sp.number ?? null, position: sp.position || "MID" });
+        opt.textContent = `#${sp.number} ${sp.name} (${sp.position}) — ${sp.teamName}`;
+        if (!matchedSelected && p.display_name && p.display_name.toLowerCase() === sp.name.toLowerCase()) {
+          opt.selected = true;
+          matchedSelected = true;
+        }
+        grp2.appendChild(opt);
+      });
+      select.appendChild(grp2);
+    }
+
+    // Preserve previously mapped name even if not in current squad list
+    if (p.display_name && !matchedSelected) {
       const opt = document.createElement("option");
-      opt.value = JSON.stringify({ name: sp.name, number: sp.number, position: sp.position });
-      opt.textContent = `#${sp.number} ${sp.name} (${sp.position}) — ${sp.teamName}`;
-      if (p.display_name && p.display_name === sp.name) opt.selected = true;
+      opt.value = JSON.stringify({
+        name: p.display_name,
+        number: p.roster_number ?? null,
+        position: p.roster_position || "MID",
+      });
+      opt.textContent = `${p.roster_number ? `#${p.roster_number} ` : ""}${p.display_name} (Saved)`;
+      opt.selected = true;
       select.appendChild(opt);
-    });
+    }
+
     select.onchange = async () => {
       const val = select.value ? JSON.parse(select.value) : { name: "", number: null, position: null };
       const resp = await api(`/api/jobs/${job.id}/player-mapping`, {
@@ -1481,6 +1629,7 @@ function renderPlayersTable(job, summary) {
       });
       state.activeJob = resp.job;
       state.activeSummary = resp.summary;
+      renderPlayersTable(state.activeJob, state.activeSummary);
       showToast(val.name ? `Mapped #${p.player_id} → ${val.name}` : `Cleared mapping for #${p.player_id}`);
     };
 
@@ -2114,6 +2263,49 @@ function bindEvents() {
   $("eventTypeFilter").onchange = renderEventsList;
   $("eventTeamFilter").onchange = renderEventsList;
 
+  // Match Live Roster refresh buttons & manual player add
+  $("refreshRoster0Btn").onclick = () => {
+    if (state.activeJob) fetchSingleTeamRoster(state.activeJob, 0, true);
+  };
+  $("refreshRoster1Btn").onclick = () => {
+    if (state.activeJob) fetchSingleTeamRoster(state.activeJob, 1, true);
+  };
+  $("toggleManualPlayerBtn").onclick = () => {
+    $("manualMatchPlayerForm").classList.toggle("hidden");
+    if (!$("manualMatchPlayerForm").classList.contains("hidden")) $("manualPlayerName").focus();
+  };
+  $("manualMatchPlayerForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.activeJob) return;
+    const slotIdx = Number($("manualPlayerTeam").value);
+    const teamName = slotIdx === 0 ? state.activeJob.team_0_name : state.activeJob.team_1_name;
+    const numRaw = $("manualPlayerNum").value;
+    try {
+      const resp = await api("/api/rosters/manual-player", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          team_name: teamName,
+          league_id: state.activeJob.league_id || null,
+          name: $("manualPlayerName").value,
+          number: numRaw ? Number(numRaw) : null,
+          position: $("manualPlayerPos").value,
+        }),
+      });
+      if (!state.activeRosters[slotIdx]) {
+        state.activeRosters[slotIdx] = { team_name: teamName, source: "manual", cached: false, players: [] };
+      }
+      state.activeRosters[slotIdx].players = resp.players || [];
+      $("manualPlayerName").value = "";
+      $("manualPlayerNum").value = "";
+      renderMatchRosterBar(state.activeJob);
+      if (state.activeSummary) renderPlayersTable(state.activeJob, state.activeSummary);
+      showToast(`Added ${resp.player.name} to ${teamName} squad!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   // Player filters & Compare radar
   $("playerTeamFilter").onchange = () => {
     if (state.activeJob && state.activeSummary) renderPlayersTable(state.activeJob, state.activeSummary);
@@ -2314,6 +2506,53 @@ function bindEvents() {
       $("newPlayerName").value = "";
       renderClubStudio();
       showToast(`Added player: ${resp.player.name}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  // Club Studio: Import squad from web & Bulk paste
+  $("importClubWebBtn").onclick = async () => {
+    if (!state.selectedStudioTeamId) return;
+    const team = (state.clubProfile?.teams || []).find((t) => t.id === state.selectedStudioTeamId);
+    const defaultName = team ? team.name : "";
+    const query = prompt(
+      state.lang === "tr"
+        ? "İnternetten çekilecek kulüp adı (örn. Chelsea, Galatasaray):"
+        : "Club name to fetch squad from web (e.g. Chelsea, Galatasaray):",
+      defaultName
+    );
+    if (!query || !query.trim()) return;
+    try {
+      showToast(`Fetching ${query.trim()} squad from web...`);
+      const resp = await api(`/api/club/teams/${state.selectedStudioTeamId}/import-web`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ team_name: query.trim(), replace: false, refresh: true }),
+      });
+      state.clubProfile = resp.profile;
+      renderClubStudio();
+      showToast(`Imported ${resp.imported_count} players for ${resp.matched_team} (${resp.source})!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  $("toggleBulkPasteBtn").onclick = () => $("bulkPasteForm").classList.toggle("hidden");
+  $("cancelBulkPasteBtn").onclick = () => $("bulkPasteForm").classList.add("hidden");
+  $("bulkPasteForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!state.selectedStudioTeamId) return;
+    try {
+      const resp = await api(`/api/club/teams/${state.selectedStudioTeamId}/bulk-players`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: $("bulkPasteInput").value, replace: false }),
+      });
+      state.clubProfile = resp.profile;
+      $("bulkPasteInput").value = "";
+      $("bulkPasteForm").classList.add("hidden");
+      renderClubStudio();
+      showToast(`Added ${resp.added_count} players!`);
     } catch (err) {
       showToast(err.message);
     }

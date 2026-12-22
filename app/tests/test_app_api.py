@@ -273,3 +273,95 @@ def test_league_catalog_kit_clash_and_league_archive_standings(tmp_path: Path) -
     liv_row = next(r for r in st["team_stats"] if r["name"] == "Liverpool")
     assert liv_row["matches"] == 2
     assert liv_row["avg_running_distance_m"] > 0
+
+
+def test_live_roster_fetch_cache_refresh_manual_and_bulk_import(tmp_path: Path) -> None:
+    from sportation_app.roster_fetcher import (
+        parse_bulk_roster_text,
+        parse_wikipedia_squad_wikitext,
+    )
+
+    settings = AppSettings.from_env(workspace_dir=tmp_path / "workspace")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    calls = {"count": 0}
+
+    def fake_http(url: str):
+        calls["count"] += 1
+        if "/eng.1/teams" in url and not url.endswith("/roster"):
+            return {
+                "sports": [
+                    {
+                        "leagues": [
+                            {
+                                "teams": [
+                                    {"team": {"id": "363", "displayName": "Chelsea", "shortDisplayName": "Chelsea"}}
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        if "/eng.1/teams/363/roster" in url:
+            return {
+                "athletes": [
+                    {"fullName": "Cole Palmer", "jersey": "20", "position": {"abbreviation": "M"}},
+                    {"fullName": "Enzo Fernández", "jersey": "8", "position": {"abbreviation": "M"}},
+                    {"fullName": "Robert Sánchez", "jersey": "1", "position": {"abbreviation": "G"}},
+                ]
+            }
+        return {}
+
+    app.state.roster_fetcher.http_get_json = fake_http
+
+    # 1) First fetch hits ESPN (cached=False)
+    r1 = client.get("/api/rosters/fetch?team=Chelsea&league=eng-pl")
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["cached"] is False
+    assert d1["source"] == "espn"
+    assert len(d1["players"]) == 3
+    assert d1["players"][0]["name"] == "Robert Sánchez" and d1["players"][0]["position"] == "GK"
+    calls_after_first = calls["count"]
+
+    # 2) Second fetch returns from local cache with ZERO extra HTTP calls
+    r2 = client.get("/api/rosters/fetch?team=Chelsea&league=eng-pl")
+    assert r2.status_code == 200
+    assert r2.json()["cached"] is True
+    assert calls["count"] == calls_after_first
+
+    # 3) Add manual player (e.g. brand-new signing not yet on ESPN) -> survives explicit refresh!
+    mp = client.post(
+        "/api/rosters/manual-player",
+        json={"team_name": "Chelsea", "league_id": "eng-pl", "name": "New Wonderkid", "number": 99, "position": "FWD"},
+    )
+    assert mp.status_code == 200
+    assert any(p["name"] == "New Wonderkid" for p in mp.json()["players"])
+
+    r3 = client.get("/api/rosters/fetch?team=Chelsea&league=eng-pl&refresh=true")
+    assert r3.status_code == 200
+    assert r3.json()["cached"] is False
+    assert calls["count"] > calls_after_first
+    assert any(p["name"] == "New Wonderkid" for p in r3.json()["players"])
+
+    # 4) Club Studio web import & bulk paste
+    t_resp = client.post("/api/club/teams", json={"name": "Chelsea", "color": "#034694"})
+    tid = t_resp.json()["team"]["id"]
+
+    imp = client.post(f"/api/club/teams/{tid}/import-web", json={"league_id": "eng-pl", "replace": True})
+    assert imp.status_code == 200
+    assert imp.json()["imported_count"] == 4
+
+    bulk = client.post(
+        f"/api/club/teams/{tid}/bulk-players",
+        json={"text": "11 Noni Madueke FWD\n25, Moises Caicedo, MID"},
+    )
+    assert bulk.status_code == 200
+    assert bulk.json()["added_count"] == 2
+
+    # 5) Wikipedia & bulk parser sanity checks
+    wiki_wt = "{{fs player|no=10|pos=MF|name=[[Arda Güler]]}}{{fs player|no=1|pos=GK|name=[[Altay Bayındır|Altay]]}}"
+    w_parsed = parse_wikipedia_squad_wikitext(wiki_wt)
+    assert len(w_parsed) == 2 and w_parsed[0]["position"] == "GK" and w_parsed[1]["number"] == 10
+    assert len(parse_bulk_roster_text("7 Bukayo Saka FWD\n41 Declan Rice MID")) == 2

@@ -24,6 +24,7 @@ from .catalog import LeagueCatalogStore, color_distance_lab, detect_kit_clash
 from .club_store import ClubStore
 from .config import AppSettings
 from .jobs import JobManager
+from .roster_fetcher import RosterFetcher, parse_bulk_roster_text
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -114,6 +115,26 @@ class CustomTeamPayload(BaseModel):
     short_name: Optional[str] = None
     home_color: str = "#528dff"
     away_color: str = "#F8FAFC"
+
+
+class ManualRosterPlayerPayload(BaseModel):
+    team_name: str
+    league_id: Optional[str] = None
+    name: str
+    number: Optional[int] = Field(default=None, ge=1, le=99)
+    position: str = "MID"
+
+
+class ClubWebImportPayload(BaseModel):
+    team_name: Optional[str] = None
+    league_id: Optional[str] = None
+    replace: bool = False
+    refresh: bool = False
+
+
+class ClubBulkPlayersPayload(BaseModel):
+    text: str
+    replace: bool = False
 
 
 class ReanalyzePayload(BaseModel):
@@ -265,6 +286,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     cfg = settings or AppSettings.from_env()
     club_store = ClubStore(cfg.club_dir)
     catalog_store = LeagueCatalogStore(cfg.club_dir, club_store=club_store)
+    roster_fetcher = RosterFetcher(cfg.club_dir)
     job_manager = JobManager(cfg.jobs_dir, cfg.models_dir)
     model_download_state: Dict[str, Any] = {
         "running": False,
@@ -295,6 +317,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     app.state.settings = cfg
     app.state.club_store = club_store
     app.state.catalog_store = catalog_store
+    app.state.roster_fetcher = roster_fetcher
     app.state.job_manager = job_manager
 
     def _resolve_league_meta(
@@ -379,6 +402,37 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     @app.get("/api/leagues/{league_id}/standings")
     def get_league_standings(league_id: str) -> Dict[str, Any]:
         return job_manager.get_league_standings(league_id)
+
+    # ------------------------------------------------------------------
+    # Live Web Squad Rosters (Fetch Once + Cached + Refresh + Manual Add)
+    # ------------------------------------------------------------------
+    @app.get("/api/rosters/fetch")
+    def fetch_live_roster(
+        team: str,
+        league: Optional[str] = None,
+        refresh: bool = False,
+    ) -> Dict[str, Any]:
+        try:
+            return roster_fetcher.fetch_team_roster(
+                team_name=team,
+                league_id=league or None,
+                force_refresh=refresh,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/rosters/manual-player")
+    def add_manual_roster_player(payload: ManualRosterPlayerPayload) -> Dict[str, Any]:
+        try:
+            return roster_fetcher.add_manual_player(
+                team_name=payload.team_name,
+                name=payload.name,
+                number=payload.number,
+                position=payload.position,
+                league_id=payload.league_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # ------------------------------------------------------------------
     # System & Model Status
@@ -580,6 +634,43 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         if not club_store.delete_player(team_id, player_id):
             raise HTTPException(status_code=404, detail="Player not found")
         return {"deleted": True, "profile": club_store.get_profile()}
+
+    @app.post("/api/club/teams/{team_id}/import-web")
+    def import_club_team_from_web(team_id: str, payload: ClubWebImportPayload) -> Dict[str, Any]:
+        profile = club_store.get_profile()
+        team = next((t for t in profile.get("teams", []) if t["id"] == team_id), None)
+        if not team:
+            raise HTTPException(status_code=404, detail="Team not found")
+        query_name = (payload.team_name or team["name"]).strip()
+        fetched = roster_fetcher.fetch_team_roster(
+            team_name=query_name,
+            league_id=payload.league_id,
+            force_refresh=payload.refresh,
+        )
+        players = fetched.get("players", [])
+        if not players:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Could not find an online squad for '{query_name}'. You can add players manually or paste a list.",
+            )
+        added = club_store.bulk_add_players(team_id, players, replace=payload.replace)
+        return {
+            "imported_count": len(added),
+            "source": fetched.get("source"),
+            "matched_team": fetched.get("team_name"),
+            "profile": club_store.get_profile(),
+        }
+
+    @app.post("/api/club/teams/{team_id}/bulk-players")
+    def bulk_add_club_players(team_id: str, payload: ClubBulkPlayersPayload) -> Dict[str, Any]:
+        parsed = parse_bulk_roster_text(payload.text)
+        if not parsed:
+            raise HTTPException(status_code=400, detail="No valid player lines found (e.g. '10 Cole Palmer MID').")
+        try:
+            added = club_store.bulk_add_players(team_id, parsed, replace=payload.replace)
+            return {"added_count": len(added), "profile": club_store.get_profile()}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     # ------------------------------------------------------------------
     # Match Analysis Jobs (Demo, CSV, Video)

@@ -609,8 +609,45 @@
               </div>
             </div>
 
-            <!-- Pane 3: Players Table + Thumbnails + Compare + Profile Drawer -->
+            <!-- Pane 3: Players Table + Thumbnails + Live Web Squads + Manual Add -->
             <div class="dash-pane" id="pane-players">
+              <!-- Live Squad Status & Refresh + Quick Manual Add Bar -->
+              <div class="card roster-bar-card">
+                <div class="roster-bar-row">
+                  <div class="roster-pill" id="rosterPill0">
+                    <span class="team-dot" id="rosterDot0"></span>
+                    <strong id="rosterName0">Team A</strong>
+                    <span class="hint-text" id="rosterMeta0">Loading squad...</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="refreshRoster0Btn" title="Fetch latest squad from web">↻ Update</button>
+                  </div>
+                  <div class="roster-pill" id="rosterPill1">
+                    <span class="team-dot" id="rosterDot1"></span>
+                    <strong id="rosterName1">Team B</strong>
+                    <span class="hint-text" id="rosterMeta1">Loading squad...</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="refreshRoster1Btn" title="Fetch latest squad from web">↻ Update</button>
+                  </div>
+                  <button type="button" class="btn btn-teal btn-sm" id="toggleManualPlayerBtn" data-i18n="manual_player_btn">
+                    + Add Player Manually
+                  </button>
+                </div>
+
+                <form id="manualMatchPlayerForm" class="manual-player-form hidden">
+                  <select id="manualPlayerTeam" style="width:auto">
+                    <option value="0">Team A</option>
+                    <option value="1">Team B</option>
+                  </select>
+                  <input type="number" id="manualPlayerNum" placeholder="#" min="1" max="99" class="small-num" />
+                  <input type="text" id="manualPlayerName" placeholder="Player Full Name (e.g. New Transfer)" required />
+                  <select id="manualPlayerPos" style="width:auto">
+                    <option value="GK">GK</option>
+                    <option value="DEF">DEF</option>
+                    <option value="MID" selected>MID</option>
+                    <option value="FWD">FWD</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-sm">+ Add to List</button>
+                </form>
+              </div>
+
               <div class="card">
                 <div class="table-toolbar">
                   <div class="filter-group">
@@ -963,8 +1000,28 @@
                     <strong id="selectedTeamTitle">Team Name</strong>
                     <span class="hint-text" id="selectedTeamCount">0 players</span>
                   </div>
-                  <button type="button" class="btn btn-danger btn-sm" id="deleteSelectedTeamBtn">Delete Team</button>
+                  <div class="header-actions">
+                    <button type="button" class="btn btn-teal btn-sm" id="importClubWebBtn" data-i18n="import_web_btn">
+                      ⬇ Fetch Squad from Web
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="toggleBulkPasteBtn" data-i18n="bulk_paste_btn">
+                      📋 Bulk Paste
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm" id="deleteSelectedTeamBtn">Delete Team</button>
+                  </div>
                 </div>
+
+                <form id="bulkPasteForm" class="bulk-paste-box hidden">
+                  <textarea
+                    id="bulkPasteInput"
+                    rows="4"
+                    placeholder="One player per line, e.g.:&#10;10 Cole Palmer MID&#10;8 Enzo Fernández MID&#10;15 Nicolas Jackson FWD"
+                  ></textarea>
+                  <div class="form-actions" style="margin-top:8px">
+                    <button type="submit" class="btn btn-primary btn-sm">+ Add Pasted Players</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="cancelBulkPasteBtn">Cancel</button>
+                  </div>
+                </form>
 
                 <form id="addPlayerForm" class="inline-form">
                   <input type="number" id="newPlayerNum" placeholder="#" min="1" max="99" class="small-num" required />

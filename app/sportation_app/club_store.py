@@ -221,6 +221,50 @@ class ClubStore:
                     return player
         raise KeyError(f"Team not found: {team_id}")
 
+    def bulk_add_players(
+        self,
+        team_id: str,
+        players: List[Dict[str, Any]],
+        replace: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Atomically import or replace a full squad roster for `team_id`."""
+        with self._lock:
+            profile = self._read_profile()
+            for t in profile.get("teams", []):
+                if t["id"] == team_id:
+                    existing: List[Dict[str, Any]] = [] if replace else list(t.get("players", []))
+                    seen_names = {p["name"].lower() for p in existing}
+                    used_nums = {int(p["number"]) for p in existing if p.get("number")}
+                    next_free = 1
+                    added: List[Dict[str, Any]] = []
+                    for raw in players:
+                        clean_name = str(raw.get("name") or "").strip()[:80]
+                        if not clean_name or clean_name.lower() in seen_names:
+                            continue
+                        num = raw.get("number")
+                        if num is None or not (1 <= int(num) <= 99):
+                            while next_free in used_nums and next_free < 99:
+                                next_free += 1
+                            num_int = next_free
+                        else:
+                            num_int = int(num)
+                        used_nums.add(num_int)
+                        seen_names.add(clean_name.lower())
+                        pos = str(raw.get("position") or "MID").strip().upper()[:8] or "MID"
+                        pl = {
+                            "id": f"pl-{uuid.uuid4().hex[:8]}",
+                            "name": clean_name,
+                            "number": num_int,
+                            "position": pos,
+                        }
+                        existing.append(pl)
+                        added.append(pl)
+                    existing.sort(key=lambda p: (p["number"], p["name"]))
+                    t["players"] = existing
+                    self._write_profile(profile)
+                    return added
+        raise KeyError(f"Team not found: {team_id}")
+
     def delete_player(self, team_id: str, player_id: str) -> bool:
         with self._lock:
             profile = self._read_profile()
