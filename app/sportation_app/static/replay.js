@@ -1,8 +1,8 @@
 /* Sportation 2D Tactical Replay — Video-synced interactive HTML5 Canvas pitch */
 
 (function () {
-  const PITCH_L = 105.0;
-  const PITCH_W = 68.0;
+  const DEFAULT_PITCH_L = 105.0;
+  const DEFAULT_PITCH_W = 68.0;
 
   function convexHull(pts) {
     if (pts.length < 3) return pts;
@@ -34,6 +34,9 @@
       this.summary = null;
       this.events = [];
       this.video = null;
+      this.pitchL = DEFAULT_PITCH_L;
+      this.pitchW = DEFAULT_PITCH_W;
+      this.stadiumName = null;
 
       this.currentTime = 0;
       this.duration = 0;
@@ -88,6 +91,9 @@
       this.events = events || [];
       this.video = videoEl || null;
       this.selectedPlayer = null;
+      this.pitchL = Number(replayData?.pitch_length_m || summary?.pitch?.length_m || DEFAULT_PITCH_L);
+      this.pitchW = Number(replayData?.pitch_width_m || summary?.pitch?.width_m || DEFAULT_PITCH_W);
+      this.stadiumName = summary?.pitch?.stadium_name || null;
 
       const frames = replayData?.frames || [];
       this.duration = frames.length ? frames[frames.length - 1].t : 0;
@@ -183,12 +189,16 @@
     }
 
     _coords(xm, ym, pad, pw, ph) {
-      const cx = pad + (Math.max(0, Math.min(PITCH_L, xm)) / PITCH_L) * pw;
-      const cy = pad + (Math.max(0, Math.min(PITCH_W, ym)) / PITCH_W) * ph;
+      const pL = this.pitchL || DEFAULT_PITCH_L;
+      const pW = this.pitchW || DEFAULT_PITCH_W;
+      const cx = pad + (Math.max(0, Math.min(pL, xm)) / pL) * pw;
+      const cy = pad + (Math.max(0, Math.min(pW, ym)) / pW) * ph;
       return [cx, cy];
     }
 
     _drawPitch(ctx, W, H, pad) {
+      const pL = this.pitchL || DEFAULT_PITCH_L;
+      const pW = this.pitchW || DEFAULT_PITCH_W;
       const pw = W - pad * 2;
       const ph = H - pad * 2;
       ctx.fillStyle = "#0e221b";
@@ -213,7 +223,7 @@
       ctx.lineTo(midX, pad + ph);
       ctx.stroke();
 
-      const rCenter = (9.15 / PITCH_L) * pw;
+      const rCenter = (9.15 / pL) * pw;
       ctx.beginPath();
       ctx.arc(midX, midY, rCenter, 0, Math.PI * 2);
       ctx.stroke();
@@ -224,15 +234,27 @@
       ctx.fill();
 
       // Penalty boxes & 6-yard boxes
-      const penL = (16.5 / PITCH_L) * pw;
-      const penW = (40.32 / PITCH_W) * ph;
-      const sixL = (5.5 / PITCH_L) * pw;
-      const sixW = (18.32 / PITCH_W) * ph;
+      const penL = (16.5 / pL) * pw;
+      const penW = (40.32 / pW) * ph;
+      const sixL = (5.5 / pL) * pw;
+      const sixW = (18.32 / pW) * ph;
 
       ctx.strokeRect(pad, midY - penW / 2, penL, penW);
       ctx.strokeRect(pad + pw - penL, midY - penW / 2, penL, penW);
       ctx.strokeRect(pad, midY - sixW / 2, sixL, sixW);
       ctx.strokeRect(pad + pw - sixL, midY - sixW / 2, sixL, sixW);
+
+      // Pitch calibration dimensions watermark
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.42)";
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      const dimTxt = this.stadiumName
+        ? `${this.stadiumName} • ${pL}m × ${pW}m`
+        : `${pL}m × ${pW}m`;
+      ctx.fillText(dimTxt, pad + pw - 6, pad + ph - 5);
+      ctx.restore();
       return { pw, ph };
     }
 

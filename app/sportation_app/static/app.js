@@ -2,11 +2,34 @@
 
 const I18N = {
   en: {
+    nav_hub: "Club Hub",
     nav_analyze: "New Match Analysis",
     nav_dashboard: "Match Dashboard",
     nav_leagues: "Leagues & Archive",
     nav_club: "Club & Squad Studio",
     nav_models: "Models & System",
+    switch_club_btn: "⇄ Switch Club",
+    hub_refresh_btn: "↻ Refresh Live Data",
+    hub_upload_btn: "+ Upload Match Video",
+    hub_kpi_rank: "League Rank",
+    hub_kpi_points: "Points & GD",
+    hub_kpi_stadium: "Home Pitch Dimensions",
+    hub_kpi_analyzed: "Analyzed Matchweeks",
+    hub_trend_title: "Weekly Analyzed Performance Trend",
+    hub_trend_sub: "Tracks measured possession % & team running distance across your locally analyzed matchweeks",
+    hub_fixtures_title: "Season Fixtures & Matchweeks",
+    hub_standings_title: "Live League Standings",
+    hub_squad_title: "Squad Roster",
+    stadium_label: "Stadium / Venue",
+    pitch_length_label: "Pitch Length (m)",
+    pitch_width_label: "Pitch Width (m)",
+    pitch_dim_hint: "Real stadium pitch dimensions calibrate 2D homography, sprint speed, and running distance accuracy (editable).",
+    onb_title: "Choose Your Club",
+    onb_sub: "Bind Sportation to your club for automatic stadium dimensions, live league standings, matchweek fixtures, and squad rosters — or continue in Free Analyst Mode.",
+    onb_club_label: "Club",
+    onb_apply_theme: "Apply club kit colors to workspace theme",
+    onb_continue_club: "Continue with Selected Club",
+    onb_continue_free: "Continue Without Selecting a Club (Free Analyst Mode)",
     country_label: "Country",
     league_label: "League",
     season_label: "Season",
@@ -97,11 +120,34 @@ const I18N = {
     optimize_models_btn: "⚡ Optimize for NVIDIA GPU (TensorRT)",
   },
   tr: {
+    nav_hub: "Kulüp Merkezi",
     nav_analyze: "Yeni Maç Analizi",
     nav_dashboard: "Maç Paneli",
     nav_leagues: "Ligler & Arşiv",
     nav_club: "Kulüp & Kadro Stüdyosu",
     nav_models: "Modeller & Sistem",
+    switch_club_btn: "⇄ Kulüp Değiştir",
+    hub_refresh_btn: "↻ Canlı Verileri Yenile",
+    hub_upload_btn: "+ Maç Videosu Yükle",
+    hub_kpi_rank: "Lig Sırası",
+    hub_kpi_points: "Puan & Averaj",
+    hub_kpi_stadium: "Saha Ölçüleri",
+    hub_kpi_analyzed: "Analiz Edilen Haftalar",
+    hub_trend_title: "Haftalık Analiz Performans Trendi",
+    hub_trend_sub: "Yerel olarak analiz edilen haftalardaki gerçek topa sahip olma % ve koşu mesafesi takibi",
+    hub_fixtures_title: "Sezon Fikstürü & Haftalar",
+    hub_standings_title: "Canlı Puan Durumu",
+    hub_squad_title: "Takım Kadrosu",
+    stadium_label: "Stadyum / Saha",
+    pitch_length_label: "Saha Uzunluğu (m)",
+    pitch_width_label: "Saha Genişliği (m)",
+    pitch_dim_hint: "Gerçek stadyum ölçüleri 2B homografi, sprint hızı ve koşu mesafesi doğruluğunu kalibre eder (düzenlenebilir).",
+    onb_title: "Kulübünüzü Seçin",
+    onb_sub: "Stadyum ölçüleri, canlı puan durumu, haftalık fikstür ve kadro bilgilerinin otomatik gelmesi için kulübünüzü seçin — veya Serbest Analist Modu ile devam edin.",
+    onb_club_label: "Kulüp",
+    onb_apply_theme: "Kulüp renklerini arayüz temasına uygula",
+    onb_continue_club: "Seçili Kulüp ile Devam Et",
+    onb_continue_free: "Kulüp Seçmeden Devam Et (Serbest Mod)",
     country_label: "Ülke",
     league_label: "Lig",
     season_label: "Sezon",
@@ -223,6 +269,9 @@ const state = {
   selectedArchiveLeagueId: null,
   selectedArchiveData: null,
   selectedStudioTeamId: null,
+  hubData: null,
+  hubFxFilter: "all",
+  hubFxSearch: "",
   jobs: [],
   jobFilter: "all",
   jobLeagueFilter: "all",
@@ -342,7 +391,25 @@ function switchDashTab(tabName, updateHash = true) {
 
 async function applyHashRoute() {
   const h = (window.location.hash || "").replace(/^#\/?/, "");
-  if (!h || h === "analyze") {
+  if (!h) {
+    if (state.clubProfile?.workspace_mode === "club" && state.clubProfile?.selected_club) {
+      switchView("hub", false);
+      await loadClubHub(false);
+    } else {
+      switchView("analyze", false);
+    }
+    return;
+  }
+  if (h === "hub") {
+    if (state.clubProfile?.workspace_mode === "club" && state.clubProfile?.selected_club) {
+      switchView("hub", false);
+      await loadClubHub(false);
+    } else {
+      switchView("analyze", false);
+    }
+    return;
+  }
+  if (h === "analyze") {
     switchView("analyze", false);
     return;
   }
@@ -398,6 +465,20 @@ function renderClubBranding() {
   });
   $("brandLogoFallback").classList.add("hidden");
   $("studioLogoFallback").classList.add("hidden");
+
+  // Club Mode vs Free Mode sidebar cues
+  const isClubMode = p.workspace_mode === "club" && Boolean(p.selected_club);
+  if ($("navHubBtn")) $("navHubBtn").classList.toggle("hidden", !isClubMode);
+  if ($("brandSubText")) {
+    if (isClubMode) {
+      const sc = p.selected_club;
+      $("brandSubText").textContent = `${sc.league_name || "Club Mode"} • ${sc.pitch_length_m || 105}×${sc.pitch_width_m || 68}m`;
+    } else if (p.onboarding_completed) {
+      $("brandSubText").textContent = state.lang === "tr" ? "Serbest Analist Modu" : "Free Analyst Mode";
+    } else {
+      $("brandSubText").textContent = "Powered by Sportation CV + ML";
+    }
+  }
 }
 
 function syncSwatches() {
@@ -534,6 +615,16 @@ function applyTeamSelection(mode, slotIdx, teamsList) {
     $(`videoKit${slotIdx}Away`).classList.toggle("active", kit === "away");
     syncSwatches();
   }
+
+  // Auto-fill stadium name & verified pitch dimensions whenever Home Team (Team A) changes
+  if (slotIdx === 0) {
+    const stEl = $(`${prefix}StadiumName`);
+    const lenEl = $(`${prefix}PitchLength`);
+    const widEl = $(`${prefix}PitchWidth`);
+    if (stEl) stEl.value = chosen.stadium || "";
+    if (lenEl) lenEl.value = chosen.pitch_length_m || 105;
+    if (widEl) widEl.value = chosen.pitch_width_m || 68;
+  }
 }
 
 async function checkVideoKitClash(teamsList) {
@@ -603,6 +694,377 @@ function renderTeamSelectors() {
   delete state.leagueTeamsCache["custom-club"];
   if ($("videoLeagueSelect")?.value === "custom-club") onLeagueSelected("video", "custom-club");
   syncSwatches();
+}
+
+// =========================================================================
+// First-Run / Switch Club Onboarding Modal & Club Hub (#/hub)
+// =========================================================================
+async function openOnboardingModal() {
+  const modal = $("clubOnboardingModal");
+  if (!modal) return;
+  const completed = Boolean(state.clubProfile?.onboarding_completed);
+  $("closeOnboardingBtn").classList.toggle("hidden", !completed);
+
+  const countries = (state.catalog?.countries || []).filter((c) => c.id !== "custom");
+  const cSel = $("onbCountrySelect");
+  cSel.innerHTML = "";
+  countries.forEach((c) => {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = `${c.name} (${c.code})`;
+    cSel.appendChild(opt);
+  });
+
+  const sc = state.clubProfile?.selected_club;
+  if (sc?.country_id && countries.some((c) => c.id === sc.country_id)) {
+    cSel.value = sc.country_id;
+  } else if (countries.some((c) => c.id === "tur")) {
+    cSel.value = "tur";
+  } else if (countries.length) {
+    cSel.value = countries[0].id;
+  }
+
+  await populateOnboardingLeagues(sc?.league_id || null, sc?.team_id || null);
+  modal.classList.remove("hidden");
+}
+
+async function populateOnboardingLeagues(desiredLeagueId = null, desiredTeamId = null) {
+  const cid = $("onbCountrySelect").value;
+  const country = (state.catalog?.countries || []).find((c) => c.id === cid);
+  const leagues = country?.leagues || [];
+  const lSel = $("onbLeagueSelect");
+  lSel.innerHTML = "";
+  leagues.forEach((lg) => {
+    const opt = document.createElement("option");
+    opt.value = lg.id;
+    opt.textContent = `${lg.name} (${lg.team_count})`;
+    lSel.appendChild(opt);
+  });
+  if (desiredLeagueId && leagues.some((lg) => lg.id === desiredLeagueId)) {
+    lSel.value = desiredLeagueId;
+  } else if (leagues.length) {
+    lSel.value = leagues[0].id;
+  }
+  await populateOnboardingTeams(desiredTeamId);
+}
+
+async function populateOnboardingTeams(desiredTeamId = null) {
+  const lid = $("onbLeagueSelect").value;
+  const teams = lid ? await fetchLeagueTeams(lid) : [];
+  const tSel = $("onbTeamSelect");
+  tSel.innerHTML = "";
+  teams.forEach((t) => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.name} (${t.short_name})`;
+    tSel.appendChild(opt);
+  });
+  if (desiredTeamId && teams.some((t) => t.id === desiredTeamId)) {
+    tSel.value = desiredTeamId;
+  } else if (teams.length) {
+    tSel.value = teams[0].id;
+  }
+  updateOnboardingPreview(teams);
+}
+
+function updateOnboardingPreview(teamsList) {
+  const tid = $("onbTeamSelect").value;
+  const tm = (teamsList || []).find((t) => t.id === tid);
+  const cid = $("onbCountrySelect").value;
+  const lid = $("onbLeagueSelect").value;
+  const country = (state.catalog?.countries || []).find((c) => c.id === cid);
+  const league = (country?.leagues || []).find((l) => l.id === lid);
+  if (!tm) {
+    $("onbPreviewName").textContent = "Select a club";
+    $("onbPreviewMeta").textContent = "";
+    $("onbPreviewPitch").textContent = "";
+    return;
+  }
+  $("onbClubSwatch").style.background = `linear-gradient(135deg, ${tm.home_color || "#528dff"} 55%, ${tm.away_color || "#51d9c1"} 55%)`;
+  $("onbPreviewName").textContent = tm.name;
+  $("onbPreviewMeta").textContent = `${league?.name || ""} • ${country?.name || ""}`;
+  $("onbPreviewPitch").textContent = `🏟 ${tm.stadium || "Standard Pitch"} • ${tm.pitch_length_m || 105}m × ${tm.pitch_width_m || 68}m`;
+}
+
+async function loadClubHub(refresh = false) {
+  if (state.clubProfile?.workspace_mode !== "club" || !state.clubProfile?.selected_club) {
+    switchView("analyze");
+    return;
+  }
+  if (refresh) {
+    showToast(state.lang === "tr" ? "Canlı puan durumu ve fikstür güncelleniyor..." : "Refreshing live standings & fixtures...");
+  }
+  try {
+    const data = await api(`/api/hub?refresh=${refresh ? "true" : "false"}`);
+    if (data.mode !== "club") {
+      switchView("analyze");
+      return;
+    }
+    state.hubData = data;
+    renderClubHub();
+    if (refresh) showToast(state.lang === "tr" ? "Kulüp verileri güncellendi!" : "Live club data refreshed!");
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function renderClubHub() {
+  const data = state.hubData;
+  if (!data || !data.selected_club) return;
+  const sc = data.selected_club;
+  const stRow = data.club_standing;
+  const fixtures = data.fixtures || [];
+  const trend = data.weekly_trend || [];
+  const rosterPlayers = data.roster?.players || [];
+
+  $("hubClubName").textContent = sc.team_name;
+  $("hubLeagueBadge").textContent = `${sc.country_name ? `${sc.country_name} • ` : ""}${sc.league_name || ""}`;
+  $("hubStadiumBadge").textContent = `🏟 ${sc.stadium || "Home Pitch"} • ${sc.pitch_length_m || 105}m × ${sc.pitch_width_m || 68}m`;
+
+  const wkBadge = $("hubWeekBadge");
+  if (data.current_week) {
+    wkBadge.textContent = `Week ${data.current_week}`;
+    wkBadge.classList.remove("hidden");
+  } else {
+    wkBadge.classList.add("hidden");
+  }
+
+  if (data.next_fixture) {
+    const nf = data.next_fixture;
+    $("hubNextMatchLine").textContent =
+      state.lang === "tr"
+        ? `Sıradaki Maç (${nf.matchweek}): ${nf.home_team} vs ${nf.away_team} • ${nf.date} • ${nf.stadium || ""} (${nf.pitch_length_m}×${nf.pitch_width_m}m)`
+        : `Next Fixture (${nf.matchweek}): ${nf.home_team} vs ${nf.away_team} • ${nf.date} • ${nf.stadium || ""} (${nf.pitch_length_m}×${nf.pitch_width_m}m)`;
+  } else if (data.last_played) {
+    const lp = data.last_played;
+    $("hubNextMatchLine").textContent = `Last Match (${lp.matchweek}): ${lp.home_team} ${lp.home_score ?? ""}-${lp.away_score ?? ""} ${lp.away_team} (${lp.date})`;
+  } else {
+    $("hubNextMatchLine").textContent = `${sc.stadium || ""} • ${sc.pitch_length_m || 105}m × ${sc.pitch_width_m || 68}m`;
+  }
+
+  // Hero KPIs
+  $("hubKpiRank").textContent = stRow ? `#${stRow.rank}` : "—";
+  $("hubKpiRecord").textContent = stRow ? `${stRow.played}P • ${stRow.wins}W-${stRow.draws}D-${stRow.losses}L` : "Live table offline";
+  $("hubKpiPoints").textContent = stRow ? `${stRow.points} pts` : "—";
+  $("hubKpiGoals").textContent = stRow ? `GF ${stRow.gf} / GA ${stRow.ga} (GD ${stRow.gd})` : "—";
+  $("hubKpiPitch").textContent = `${sc.pitch_length_m || 105}m × ${sc.pitch_width_m || 68}m`;
+  $("hubKpiStadiumName").textContent = sc.stadium || "FIFA Standard";
+  $("hubKpiAnalyzed").textContent = `${data.analyzed_count || 0} / ${fixtures.length || "—"}`;
+  $("hubKpiSquadCount").textContent = `${rosterPlayers.length} squad players`;
+
+  // Weekly Performance Trend chart
+  const trendChartEl = $("hubWeeklyTrendChart");
+  const trendEmptyEl = $("hubTrendEmpty");
+  if (trend.length) {
+    trendEmptyEl.classList.add("hidden");
+    trendChartEl.classList.remove("hidden");
+    setTimeout(() => {
+      window.SportationCharts.renderWeeklyTrendChart(
+        trendChartEl,
+        trend,
+        sc.home_color || "#528dff",
+        (jid) => selectJob(jid)
+      );
+    }, 30);
+  } else {
+    trendEmptyEl.classList.remove("hidden");
+    trendChartEl.classList.add("hidden");
+  }
+
+  // Live League Standings
+  const tbody = $("hubStandingsBody");
+  tbody.innerHTML = "";
+  const stRows = data.standings?.rows || [];
+  $("hubStandingsMeta").textContent = stRows.length
+    ? data.standings.cached
+      ? "ESPN • cached"
+      : "ESPN • live"
+    : "Unavailable offline";
+  if (!stRows.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-hint">Live standings unavailable offline.</td></tr>`;
+  } else {
+    const focusLower = (sc.team_name || "").toLowerCase();
+    stRows.forEach((row) => {
+      const tr = document.createElement("tr");
+      const rLower = (row.team_name || "").toLowerCase();
+      const isMine =
+        (stRow && row.espn_id && row.espn_id === stRow.espn_id) ||
+        rLower === focusLower ||
+        rLower.includes(focusLower) ||
+        focusLower.includes(rLower);
+      if (isMine) tr.className = "is-my-club";
+      tr.innerHTML = `
+        <td>${row.rank}</td>
+        <td>${row.team_name}</td>
+        <td>${row.played}</td>
+        <td>${row.wins}</td>
+        <td>${row.draws}</td>
+        <td>${row.losses}</td>
+        <td>${row.gd}</td>
+        <td><strong>${row.points}</strong></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Squad Roster preview
+  const sqList = $("hubSquadList");
+  sqList.innerHTML = "";
+  $("hubSquadMeta").textContent = rosterPlayers.length
+    ? `${rosterPlayers.length} players (${data.roster.source}${data.roster.cached ? " • cached" : ""})`
+    : "No online roster cached yet";
+  if (!rosterPlayers.length) {
+    sqList.innerHTML = `<div class="empty-hint">Squad will auto-load or can be managed in Club Studio.</div>`;
+  } else {
+    rosterPlayers.slice(0, 36).forEach((pl) => {
+      const chip = document.createElement("span");
+      chip.className = "hub-squad-chip";
+      chip.innerHTML = `<strong>${pl.number != null ? `#${pl.number}` : "•"}</strong> ${pl.name} <span class="hint-text">${pl.position || ""}</span>`;
+      sqList.appendChild(chip);
+    });
+  }
+
+  renderHubFixtures();
+}
+
+function renderHubFixtures() {
+  const list = $("hubFixturesList");
+  const fixtures = state.hubData?.fixtures || [];
+  if (!fixtures.length) {
+    list.innerHTML = `<div class="empty-hint">No live fixtures found for this club (offline or custom league). You can still upload any match manually via New Match Analysis.</div>`;
+    return;
+  }
+
+  const q = state.hubFxSearch.trim().toLowerCase();
+  const filtered = fixtures.filter((fx) => {
+    if (state.hubFxFilter === "played" && !fx.completed) return false;
+    if (state.hubFxFilter === "upcoming" && fx.completed) return false;
+    if (state.hubFxFilter === "analyzed" && !fx.analyzed_job_id) return false;
+    if (q && !`${fx.matchweek} ${fx.home_team} ${fx.away_team} ${fx.stadium || ""}`.toLowerCase().includes(q)) {
+      return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-hint">No fixtures match this filter.</div>`;
+    return;
+  }
+
+  list.innerHTML = "";
+  filtered.forEach((fx) => {
+    const row = document.createElement("div");
+    const isAnalyzed = Boolean(fx.analyzed_job_id);
+    row.className = `hub-fixture-row ${isAnalyzed ? "analyzed" : ""}`;
+    const scoreHtml =
+      fx.completed && fx.home_score != null && fx.away_score != null
+        ? `<span class="hub-fx-score">${fx.home_score} - ${fx.away_score}</span>`
+        : `<span class="hub-fx-score">vs</span>`;
+    const statsHtml = fx.measured_stats
+      ? `<div class="hub-fx-stats">✓ Analyzed • Poss ${fx.measured_stats.possession_pct ?? "—"}% • ${(
+          (fx.measured_stats.distance_m || 0) / 1000
+        ).toFixed(2)} km • Pass Acc ${fx.measured_stats.pass_accuracy_pct ?? "—"}%</div>`
+      : isAnalyzed
+      ? `<div class="hub-fx-stats">✓ Linked Job (${(fx.analyzed_status || "").toUpperCase()})</div>`
+      : "";
+
+    row.innerHTML = `
+      <div class="hub-fixture-main">
+        <div class="hub-fx-top">
+          <span class="hub-fx-week">${fx.matchweek}</span>
+          <span class="hint-text">${fx.date || ""}</span>
+          <span class="hint-text">🏟 ${fx.stadium || "Standard"} (${fx.pitch_length_m}×${fx.pitch_width_m}m)</span>
+        </div>
+        <div class="hub-fx-teams">${fx.home_team}${scoreHtml}${fx.away_team}</div>
+        ${statsHtml}
+      </div>
+      <div class="hub-fx-actions"></div>
+    `;
+
+    const actions = row.querySelector(".hub-fx-actions");
+    if (isAnalyzed) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "btn btn-teal btn-sm";
+      openBtn.textContent = state.lang === "tr" ? "Analizi Aç →" : "Open Analysis →";
+      openBtn.onclick = () => selectJob(fx.analyzed_job_id);
+      actions.appendChild(openBtn);
+    } else {
+      const upBtn = document.createElement("button");
+      upBtn.type = "button";
+      upBtn.className = "btn btn-primary btn-sm";
+      upBtn.textContent = state.lang === "tr" ? "📹 Video Yükle & Analiz Et" : "📹 Upload & Analyze Video";
+      upBtn.onclick = () => prefillAnalyzeFromFixture(fx);
+      actions.appendChild(upBtn);
+    }
+    list.appendChild(row);
+  });
+}
+
+function _matchCatalogTeam(teamsList, targetName) {
+  const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
+  const tn = norm(targetName);
+  if (!tn) return null;
+  let exact = teamsList.find((t) => norm(t.name) === tn);
+  if (exact) return exact;
+  return (
+    teamsList.find((t) => {
+      const cn = norm(t.name);
+      return cn && (cn.includes(tn) || tn.includes(cn));
+    }) || null
+  );
+}
+
+async function prefillAnalyzeFromFixture(fx) {
+  const sc = state.clubProfile?.selected_club;
+  switchView("analyze");
+  // Ensure Video tab is visible
+  document.querySelectorAll("[data-input-tab]").forEach((b) => b.classList.toggle("active", b.dataset.inputTab === "video"));
+  $("videoForm").classList.remove("hidden");
+  $("csvForm").classList.add("hidden");
+
+  if (sc?.country_id && sc?.league_id) {
+    $("videoCountrySelect").value = sc.country_id;
+    await populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video", sc.league_id);
+  }
+  const lid = $("videoLeagueSelect").value;
+  const teams = lid ? await fetchLeagueTeams(lid) : [];
+
+  const homeMatch = _matchCatalogTeam(teams, fx.home_team);
+  const awayMatch = _matchCatalogTeam(teams, fx.away_team);
+  state.videoKitMode = { 0: "home", 1: "home" };
+
+  if (homeMatch) {
+    $("videoTeam0Select").value = homeMatch.id;
+    applyTeamSelection("video", 0, teams);
+  } else {
+    $("videoTeam0Select").value = "";
+    $("videoTeam0Id").value = "";
+    $("videoTeam0Name").value = fx.home_team;
+  }
+
+  if (awayMatch) {
+    $("videoTeam1Select").value = awayMatch.id;
+    applyTeamSelection("video", 1, teams);
+  } else {
+    $("videoTeam1Select").value = "";
+    $("videoTeam1Id").value = "";
+    $("videoTeam1Name").value = fx.away_team;
+  }
+
+  await checkVideoKitClash(teams);
+
+  $("videoMatchweek").value = fx.matchweek || "";
+  $("videoFixtureId").value = fx.fixture_id || "";
+  $("videoStadiumName").value = fx.stadium || "";
+  $("videoPitchLength").value = fx.pitch_length_m || 105;
+  $("videoPitchWidth").value = fx.pitch_width_m || 68;
+  state.videoTitleTouched = false;
+  $("videoTitle").value = `${fx.home_team} vs ${fx.away_team} — ${fx.matchweek}`;
+
+  $("videoFixtureBannerText").textContent = `Linked to ${fx.matchweek}: ${fx.home_team} vs ${fx.away_team} • 🏟 ${fx.stadium || "Pitch"} (${fx.pitch_length_m}m × ${fx.pitch_width_m}m)`;
+  $("videoFixtureBanner").classList.remove("hidden");
+  showToast(`Pre-filled ${fx.matchweek} (${fx.pitch_length_m}×${fx.pitch_width_m}m). Drop your match video to start!`);
 }
 
 // =========================================================================
@@ -1140,6 +1602,17 @@ function renderDashboard() {
     lgChip.classList.add("hidden");
   }
 
+  // Stadium & Pitch dimensions badge
+  const pChip = $("dashPitchChip");
+  if (pChip) {
+    const pMeta = summary?.pitch || {};
+    const stName = pMeta.stadium_name || job.stadium_name;
+    const pLen = pMeta.length_m || job.pitch_length_m || 105;
+    const pWid = pMeta.width_m || job.pitch_width_m || 68;
+    pChip.textContent = stName ? `🏟 ${stName} • ${pLen}m × ${pWid}m` : `🏟 ${pLen}m × ${pWid}m`;
+    pChip.classList.remove("hidden");
+  }
+
   // Attack direction chip
   const dirChip = $("dashDirectionChip");
   const dirs = summary?.attack_directions;
@@ -1387,7 +1860,7 @@ async function refreshInteractiveHeatmap() {
   const grid = await api(`/api/jobs/${state.activeJobId}/heatmap?${params.toString()}`);
   $("hmSamplesLabel").textContent = `${grid.samples} tracking samples`;
   const accent = teamVal === "1" ? state.activeSummary.teams["1"]?.color : state.activeSummary.teams["0"]?.color;
-  window.SportationCharts.renderInteractiveHeatmap($("interactiveHeatmapChart"), grid, accent);
+  window.SportationCharts.renderInteractiveHeatmap($("interactiveHeatmapChart"), grid, accent, state.activeSummary.pitch);
 }
 
 function renderChartsTabInteractive() {
@@ -1689,7 +2162,7 @@ async function openPlayerDrawer(teamId, playerId) {
     setTimeout(() => {
       window.SportationCharts.renderSpeedZones($("drawerSpeedZonesChart"), p);
       window.SportationCharts.renderPerMinuteDistance($("drawerPerMinChart"), p, tm.color);
-      window.SportationCharts.renderInteractiveHeatmap($("drawerHeatmapChart"), prof.heatmap, tm.color);
+      window.SportationCharts.renderInteractiveHeatmap($("drawerHeatmapChart"), prof.heatmap, tm.color, state.activeSummary?.pitch);
     }, 30);
 
     const evList = $("drawerEventsList");
@@ -1800,10 +2273,98 @@ function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.onclick = () => {
       switchView(btn.dataset.view);
+      if (btn.dataset.view === "hub") loadClubHub(false);
       if (btn.dataset.view === "models") loadModelStatus();
       if (btn.dataset.view === "leagues") loadLeaguesArchive();
     };
   });
+
+  // Onboarding Modal & Club Hub controls
+  $("openOnboardingBtn").onclick = openOnboardingModal;
+  $("hubSwitchClubBtn").onclick = openOnboardingModal;
+  $("closeOnboardingBtn").onclick = () => $("clubOnboardingModal").classList.add("hidden");
+  $("onbCountrySelect").onchange = () => populateOnboardingLeagues();
+  $("onbLeagueSelect").onchange = () => populateOnboardingTeams();
+  $("onbTeamSelect").onchange = async () => {
+    const teams = await fetchLeagueTeams($("onbLeagueSelect").value);
+    updateOnboardingPreview(teams);
+  };
+  $("onbSelectClubBtn").onclick = async () => {
+    const lid = $("onbLeagueSelect").value;
+    const tid = $("onbTeamSelect").value;
+    if (!lid || !tid) {
+      showToast("Please select a club first.");
+      return;
+    }
+    try {
+      const resp = await api("/api/club/select-team", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "club",
+          league_id: lid,
+          team_id: tid,
+          apply_theme: $("onbApplyThemeChk").checked,
+        }),
+      });
+      state.clubProfile = resp.profile;
+      renderClubBranding();
+      $("clubOnboardingModal").classList.add("hidden");
+      const sc = state.clubProfile.selected_club;
+      if (sc?.country_id && sc?.league_id) {
+        $("videoCountrySelect").value = sc.country_id;
+        await populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video", sc.league_id);
+      }
+      switchView("hub");
+      await loadClubHub(false);
+      showToast(`Welcome to ${sc.team_name} Hub!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+  $("onbFreeModeBtn").onclick = async () => {
+    try {
+      const resp = await api("/api/club/select-team", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "free" }),
+      });
+      state.clubProfile = resp.profile;
+      renderClubBranding();
+      $("clubOnboardingModal").classList.add("hidden");
+      switchView("analyze");
+      showToast("Free Multi-Team Analyst Mode active.");
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  $("refreshHubBtn").onclick = () => loadClubHub(true);
+  $("hubQuickUploadBtn").onclick = async () => {
+    const nf = state.hubData?.next_fixture;
+    if (nf) {
+      await prefillAnalyzeFromFixture(nf);
+    } else {
+      switchView("analyze");
+    }
+  };
+  $("hubOpenStudioBtn").onclick = () => switchView("club");
+  $("hubFixtureSearch").oninput = (e) => {
+    state.hubFxSearch = e.target.value;
+    renderHubFixtures();
+  };
+  document.querySelectorAll("[data-hub-fx-filter]").forEach((btn) => {
+    btn.onclick = () => {
+      state.hubFxFilter = btn.dataset.hubFxFilter;
+      document.querySelectorAll("[data-hub-fx-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderHubFixtures();
+    };
+  });
+  $("clearVideoFixtureBtn").onclick = () => {
+    $("videoFixtureId").value = "";
+    $("videoFixtureBanner").classList.add("hidden");
+  };
 
   // Country -> League -> Team cascading selectors (Video, CSV, Assign)
   $("videoCountrySelect").onchange = () => populateLeaguesForCountry("videoCountrySelect", "videoLeagueSelect", "video");
@@ -2075,6 +2636,10 @@ function bindEvents() {
           matchweek: $("videoMatchweek")?.value || "Demo",
           team_0_id: $("videoTeam0Id")?.value || null,
           team_1_id: $("videoTeam1Id")?.value || null,
+          fixture_id: $("videoFixtureId")?.value || null,
+          stadium_name: $("videoStadiumName")?.value || null,
+          pitch_length_m: Number($("videoPitchLength")?.value) || 105,
+          pitch_width_m: Number($("videoPitchWidth")?.value) || 68,
           num_frames: 450,
         }),
       });
@@ -2624,7 +3189,12 @@ async function init() {
   applyLanguage(state.lang);
   bindEvents();
   await Promise.all([loadClubProfile(), loadCatalog(), loadJobs(), loadModelStatus()]);
-  await applyHashRoute();
+  if (!state.clubProfile?.onboarding_completed) {
+    await applyHashRoute();
+    await openOnboardingModal();
+  } else {
+    await applyHashRoute();
+  }
 }
 
 init();

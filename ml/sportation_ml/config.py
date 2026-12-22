@@ -53,6 +53,10 @@ class MLPipelineOptions:
     team_0_color: str = "#38BDF8"
     team_1_color: str = "#EF4444"
     field_image_path: Optional[Path] = None
+    # Real stadium pitch dimensions in cm (defaults to FIFA standard 10500 x 6800 cm)
+    pitch_length_cm: float = PITCH_LENGTH_CM
+    pitch_width_cm: float = PITCH_WIDTH_CM
+    stadium_name: Optional[str] = None
 
     def resolved_shot_speed_cm_per_frame(self) -> float:
         """Convert m/s shot/cross threshold to cm/frame for the active FPS."""

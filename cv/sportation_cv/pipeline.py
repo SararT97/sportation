@@ -684,6 +684,10 @@ def analyze_video(
     fallback_count = 0
     team_assignment: Dict[str, Any] = {}
 
+    pitch_len_cm = int(round(max(80.0, min(130.0, float(opts.pitch_length_m or 105.0))) * 100.0))
+    pitch_wid_cm = int(round(max(45.0, min(95.0, float(opts.pitch_width_m or 68.0))) * 100.0))
+    pitch_cfg = SoccerPitchConfiguration(width=pitch_wid_cm, length=pitch_len_cm)
+
     stream = run_full_analysis_stream(
         source_video_path=src_path,
         device=resolved_device,
@@ -692,6 +696,7 @@ def analyze_video(
         ball_detection_model=ball_model,
         options=opts,
         clip_model_path=models.clip_model,
+        pitch_config=pitch_cfg,
         progress_callback=progress_callback,
         cancel_event=cancel_event,
         shared_clip_model=shared_clip,

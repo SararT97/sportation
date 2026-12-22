@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 BUILTIN_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "leagues_catalog.json"
+BUILTIN_STADIUMS_PATH = Path(__file__).resolve().parent / "data" / "stadiums.json"
 
 
 def _safe_hex(value: str, fallback: str = "#528dff") -> str:
@@ -64,12 +65,19 @@ class LeagueCatalogStore:
         self.club_store = club_store
         self._lock = threading.Lock()
         self._builtin = self._load_builtin()
+        self._stadiums = self._load_stadiums()
 
     @staticmethod
     def _load_builtin() -> Dict[str, Any]:
         if BUILTIN_CATALOG_PATH.is_file():
             return json.loads(BUILTIN_CATALOG_PATH.read_text(encoding="utf-8"))
         return {"countries": []}
+
+    @staticmethod
+    def _load_stadiums() -> Dict[str, Any]:
+        if BUILTIN_STADIUMS_PATH.is_file():
+            return json.loads(BUILTIN_STADIUMS_PATH.read_text(encoding="utf-8"))
+        return {"by_team_id": {}, "extra_venues": []}
 
     def _read_custom(self) -> Dict[str, Any]:
         if not self.custom_path.is_file():
@@ -125,6 +133,7 @@ class LeagueCatalogStore:
                 pass
 
         extra_teams_map = custom.get("custom_teams", {})
+        stadium_by_tid = self._stadiums.get("by_team_id", {})
         for c in countries:
             for lg in c.get("leagues", []):
                 lid = lg["id"]
@@ -136,8 +145,90 @@ class LeagueCatalogStore:
                     for et in extras:
                         if et["id"] not in existing_ids:
                             lg["teams"].append(et)
+                # Attach real stadium name & pitch dimensions to every team
+                for tm in lg["teams"]:
+                    st = stadium_by_tid.get(tm["id"])
+                    if st:
+                        tm.setdefault("stadium", st["stadium"])
+                        tm.setdefault("pitch_length_m", float(st["pitch_length_m"]))
+                        tm.setdefault("pitch_width_m", float(st["pitch_width_m"]))
+                    else:
+                        tm.setdefault("stadium", None)
+                        tm.setdefault("pitch_length_m", 105.0)
+                        tm.setdefault("pitch_width_m", 68.0)
 
         return countries
+
+    def find_team(
+        self,
+        team_id: Optional[str] = None,
+        team_name: Optional[str] = None,
+        league_id: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Look up a team (with stadium & pitch dimensions) by ID or name."""
+        with self._lock:
+            countries = self._merged_countries()
+        name_q = (team_name or "").strip().lower()
+        for c in countries:
+            for lg in c.get("leagues", []):
+                if league_id and lg["id"] != league_id:
+                    continue
+                for tm in lg.get("teams", []):
+                    if team_id and tm["id"] == team_id:
+                        return {
+                            **tm,
+                            "league_id": lg["id"],
+                            "league_name": lg["name"],
+                            "country_id": c["id"],
+                            "country_name": c["name"],
+                        }
+                    if name_q and tm["name"].lower() == name_q:
+                        return {
+                            **tm,
+                            "league_id": lg["id"],
+                            "league_name": lg["name"],
+                            "country_id": c["id"],
+                            "country_name": c["name"],
+                        }
+        return None
+
+    def resolve_stadium_dimensions(
+        self,
+        venue_name: Optional[str] = None,
+        home_team_id: Optional[str] = None,
+        home_team_name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Resolve exact pitch meters from venue name or home team, defaulting to FIFA 105x68m."""
+        v_clean = (venue_name or "").strip().lower()
+        if v_clean:
+            all_st = list(self._stadiums.get("by_team_id", {}).values()) + list(
+                self._stadiums.get("extra_venues", [])
+            )
+            for st in all_st:
+                st_name = str(st.get("stadium") or "").lower()
+                if st_name and (v_clean in st_name or st_name in v_clean):
+                    return {
+                        "stadium": venue_name or st["stadium"],
+                        "pitch_length_m": float(st["pitch_length_m"]),
+                        "pitch_width_m": float(st["pitch_width_m"]),
+                        "verified": True,
+                    }
+
+        tm = self.find_team(team_id=home_team_id, team_name=home_team_name)
+        if tm and tm.get("stadium"):
+            return {
+                "stadium": venue_name or tm["stadium"],
+                "pitch_length_m": float(tm.get("pitch_length_m") or 105.0),
+                "pitch_width_m": float(tm.get("pitch_width_m") or 68.0),
+                "verified": True,
+            }
+
+        return {
+            "stadium": venue_name or None,
+            "pitch_length_m": 105.0,
+            "pitch_width_m": 68.0,
+            "verified": False,
+        }
 
     def get_catalog_overview(self) -> Dict[str, Any]:
         """Return countries and their leagues (without full team payloads for fast initial load)."""
@@ -207,6 +298,9 @@ class LeagueCatalogStore:
         short_name: Optional[str] = None,
         home_color: str = "#528dff",
         away_color: str = "#F8FAFC",
+        stadium: Optional[str] = None,
+        pitch_length_m: float = 105.0,
+        pitch_width_m: float = 68.0,
     ) -> Dict[str, Any]:
         league = self.find_league(league_id)
         if not league:
@@ -221,6 +315,9 @@ class LeagueCatalogStore:
             "short_name": clean_short,
             "home_color": _safe_hex(home_color, "#528DFF"),
             "away_color": _safe_hex(away_color, "#F8FAFC"),
+            "stadium": (stadium or "").strip()[:80] or None,
+            "pitch_length_m": round(max(80.0, min(130.0, float(pitch_length_m or 105.0))), 1),
+            "pitch_width_m": round(max(45.0, min(95.0, float(pitch_width_m or 68.0))), 1),
             "is_custom": True,
         }
         with self._lock:

@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sportation_ml import answer_match_question_llm
 
 from .catalog import LeagueCatalogStore, color_distance_lab, detect_kit_clash
+from .club_intel import ClubIntelService
 from .club_store import ClubStore
 from .config import AppSettings
 from .jobs import JobManager
@@ -63,6 +64,18 @@ class DemoJobRequest(BaseModel):
     matchweek: Optional[str] = None
     team_0_id: Optional[str] = None
     team_1_id: Optional[str] = None
+    fixture_id: Optional[str] = None
+    stadium_name: Optional[str] = None
+    pitch_length_m: Optional[float] = Field(default=None, ge=80.0, le=130.0)
+    pitch_width_m: Optional[float] = Field(default=None, ge=45.0, le=95.0)
+
+
+class SelectClubPayload(BaseModel):
+    mode: str = "club"  # "club" or "free"
+    league_id: Optional[str] = None
+    team_id: Optional[str] = None
+    team_name: Optional[str] = None
+    apply_theme: bool = True
 
 
 class PlayerMappingPayload(BaseModel):
@@ -287,6 +300,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     club_store = ClubStore(cfg.club_dir)
     catalog_store = LeagueCatalogStore(cfg.club_dir, club_store=club_store)
     roster_fetcher = RosterFetcher(cfg.club_dir)
+    club_intel = ClubIntelService(cfg.club_dir, catalog_store=catalog_store, roster_fetcher=roster_fetcher)
     job_manager = JobManager(cfg.jobs_dir, cfg.models_dir)
     model_download_state: Dict[str, Any] = {
         "running": False,
@@ -318,6 +332,7 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     app.state.club_store = club_store
     app.state.catalog_store = catalog_store
     app.state.roster_fetcher = roster_fetcher
+    app.state.club_intel = club_intel
     app.state.job_manager = job_manager
 
     def _resolve_league_meta(
@@ -327,7 +342,17 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         matchweek: Optional[str],
         team_0_id: Optional[str] = None,
         team_1_id: Optional[str] = None,
+        team_0_name: Optional[str] = None,
+        fixture_id: Optional[str] = None,
+        stadium_name: Optional[str] = None,
+        pitch_length_m: Optional[float] = None,
+        pitch_width_m: Optional[float] = None,
     ) -> Dict[str, Any]:
+        st_resolved = catalog_store.resolve_stadium_dimensions(
+            venue_name=stadium_name,
+            home_team_id=team_0_id,
+            home_team_name=team_0_name,
+        )
         meta: Dict[str, Any] = {
             "country_id": (country_id or "").strip() or None,
             "country_name": None,
@@ -337,6 +362,10 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             "matchweek": (matchweek or "").strip()[:32] or None,
             "team_0_id": (team_0_id or "").strip() or None,
             "team_1_id": (team_1_id or "").strip() or None,
+            "fixture_id": (fixture_id or "").strip() or None,
+            "stadium_name": (stadium_name or "").strip() or st_resolved.get("stadium"),
+            "pitch_length_m": round(float(pitch_length_m or st_resolved.get("pitch_length_m") or 105.0), 1),
+            "pitch_width_m": round(float(pitch_width_m or st_resolved.get("pitch_width_m") or 68.0), 1),
         }
         if meta["league_id"]:
             lg = catalog_store.find_league(meta["league_id"])
@@ -402,6 +431,78 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
     @app.get("/api/leagues/{league_id}/standings")
     def get_league_standings(league_id: str) -> Dict[str, Any]:
         return job_manager.get_league_standings(league_id)
+
+    @app.get("/api/leagues/{league_id}/live-standings")
+    def get_live_league_standings(league_id: str, refresh: bool = False) -> Dict[str, Any]:
+        return club_intel.get_live_standings(league_id, force_refresh=refresh)
+
+    @app.post("/api/club/select-team")
+    def select_active_club(payload: SelectClubPayload) -> Dict[str, Any]:
+        if payload.mode == "free":
+            return {"profile": club_store.set_free_mode()}
+        tm = catalog_store.find_team(
+            team_id=payload.team_id,
+            team_name=payload.team_name,
+            league_id=payload.league_id,
+        )
+        if not tm:
+            raise HTTPException(status_code=404, detail="Selected team not found in catalog.")
+        profile = club_store.set_selected_club(tm, apply_theme=payload.apply_theme)
+        return {"profile": profile}
+
+    @app.get("/api/hub")
+    def get_club_hub(refresh: bool = False) -> Dict[str, Any]:
+        profile = club_store.get_profile()
+        sc = profile.get("selected_club")
+        if profile.get("workspace_mode") != "club" or not sc:
+            return {"mode": "free", "selected_club": None}
+
+        lid = sc.get("league_id")
+        tname = sc.get("team_name") or ""
+        standings = club_intel.get_live_standings(lid, force_refresh=refresh) if lid else {"rows": [], "available": False}
+        sched = club_intel.get_team_schedule(tname, lid, force_refresh=refresh) if lid else {"fixtures": [], "available": False}
+        roster = roster_fetcher.fetch_team_roster(tname, league_id=lid, force_refresh=refresh) if tname else {"players": []}
+
+        league_jobs = job_manager.list_jobs(league_id=lid) if lid else job_manager.list_jobs()
+        fixtures_linked, weekly_trend = ClubIntelService.link_fixtures_with_jobs(
+            fixtures=sched.get("fixtures", []),
+            jobs=league_jobs,
+            focus_team_name=tname,
+            get_summary=job_manager.get_summary,
+        )
+
+        # Locate club's own row in live standings
+        from .roster_fetcher import _team_match_score
+
+        club_row = None
+        best_sc = 0.0
+        for row in standings.get("rows", []):
+            score = _team_match_score(tname, row.get("team_name", ""))
+            if score > best_sc and score >= 0.65:
+                best_sc = score
+                club_row = row
+
+        next_fixture = next((f for f in fixtures_linked if not f.get("completed")), None)
+        last_played = next((f for f in reversed(fixtures_linked) if f.get("completed")), None)
+        current_week = (
+            next_fixture["matchweek_num"]
+            if next_fixture
+            else (last_played["matchweek_num"] if last_played else None)
+        )
+
+        return {
+            "mode": "club",
+            "selected_club": sc,
+            "club_standing": club_row,
+            "current_week": current_week,
+            "next_fixture": next_fixture,
+            "last_played": last_played,
+            "standings": standings,
+            "fixtures": fixtures_linked,
+            "weekly_trend": weekly_trend,
+            "roster": roster,
+            "analyzed_count": sum(1 for f in fixtures_linked if f.get("analyzed_job_id")),
+        }
 
     # ------------------------------------------------------------------
     # Live Web Squad Rosters (Fetch Once + Cached + Refresh + Manual Add)
@@ -707,6 +808,11 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             payload.matchweek,
             payload.team_0_id,
             payload.team_1_id,
+            team_0_name=payload.team_0_name,
+            fixture_id=payload.fixture_id,
+            stadium_name=payload.stadium_name,
+            pitch_length_m=payload.pitch_length_m,
+            pitch_width_m=payload.pitch_width_m,
         )
         job = job_manager.start_demo_job(
             title=payload.title,
@@ -735,13 +841,29 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         matchweek: Optional[str] = Form(None),
         team_0_id: Optional[str] = Form(None),
         team_1_id: Optional[str] = Form(None),
+        fixture_id: Optional[str] = Form(None),
+        stadium_name: Optional[str] = Form(None),
+        pitch_length_m: Optional[float] = Form(None),
+        pitch_width_m: Optional[float] = Form(None),
     ) -> Dict[str, Any]:
         if not (file.filename or "").lower().endswith(".csv"):
             raise HTTPException(status_code=400, detail="Please upload a .csv tracking file.")
         data = await file.read()
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
-        meta = _resolve_league_meta(country_id, league_id, season, matchweek, team_0_id, team_1_id)
+        meta = _resolve_league_meta(
+            country_id,
+            league_id,
+            season,
+            matchweek,
+            team_0_id,
+            team_1_id,
+            team_0_name=team_0_name,
+            fixture_id=fixture_id,
+            stadium_name=stadium_name,
+            pitch_length_m=pitch_length_m,
+            pitch_width_m=pitch_width_m,
+        )
         job = job_manager.start_csv_job(
             csv_bytes=data,
             filename=file.filename or "tracking.csv",
@@ -782,6 +904,10 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
         matchweek: Optional[str] = Form(None),
         team_0_id: Optional[str] = Form(None),
         team_1_id: Optional[str] = Form(None),
+        fixture_id: Optional[str] = Form(None),
+        stadium_name: Optional[str] = Form(None),
+        pitch_length_m: Optional[float] = Form(None),
+        pitch_width_m: Optional[float] = Form(None),
     ) -> Dict[str, Any]:
         if file is None and not (local_video_path and local_video_path.strip()):
             raise HTTPException(
@@ -809,7 +935,19 @@ def create_app(settings: Optional[AppSettings] = None) -> FastAPI:
             with open(src_video, "wb") as out:
                 shutil.copyfileobj(file.file, out)
 
-        meta = _resolve_league_meta(country_id, league_id, season, matchweek, team_0_id, team_1_id)
+        meta = _resolve_league_meta(
+            country_id,
+            league_id,
+            season,
+            matchweek,
+            team_0_id,
+            team_1_id,
+            team_0_name=team_0_name,
+            fixture_id=fixture_id,
+            stadium_name=stadium_name,
+            pitch_length_m=pitch_length_m,
+            pitch_width_m=pitch_width_m,
+        )
         try:
             job = job_manager.start_video_job(
                 video_path=src_video,

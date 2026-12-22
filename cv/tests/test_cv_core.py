@@ -262,3 +262,20 @@ def test_compute_frame_window_handles_start_end_and_stride() -> None:
     assert start_f == 300
     assert end_f == 600
     assert expected == 100
+
+
+def test_dynamic_stadium_pitch_dimensions_scale_vertices() -> None:
+    # Anfield: 101m x 68m -> 10100 cm x 6800 cm
+    anfield = SoccerPitchConfiguration(width=6800, length=10100)
+    assert len(anfield.vertices) == 32
+    xs = [pt[0] for pt in anfield.vertices]
+    ys = [pt[1] for pt in anfield.vertices]
+    assert max(xs) == 10100
+    assert max(ys) == 6800
+    # Halfway line touchline keypoints must sit at exact half-length (5050 cm)
+    assert (5050.0, 0) in anfield.vertices
+    assert (5050.0, 6800) in anfield.vertices
+
+    opts = PipelineOptions(pitch_length_m=101.0, pitch_width_m=68.0)
+    assert opts.pitch_length_m == 101.0
+    assert opts.pitch_width_m == 68.0

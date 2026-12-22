@@ -365,3 +365,159 @@ def test_live_roster_fetch_cache_refresh_manual_and_bulk_import(tmp_path: Path) 
     w_parsed = parse_wikipedia_squad_wikitext(wiki_wt)
     assert len(w_parsed) == 2 and w_parsed[0]["position"] == "GK" and w_parsed[1]["number"] == 10
     assert len(parse_bulk_roster_text("7 Bukayo Saka FWD\n41 Declan Rice MID")) == 2
+
+
+def test_stadium_dimensions_club_onboarding_and_hub_linking(tmp_path: Path) -> None:
+    settings = AppSettings.from_env(workspace_dir=tmp_path / "workspace")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    # 1) Catalog teams expose curated stadium names & verified pitch dimensions
+    pl_teams = client.get("/api/catalog/leagues/eng-pl/teams").json()["teams"]
+    anfield = next(t for t in pl_teams if t["name"] == "Liverpool")
+    stamford = next(t for t in pl_teams if t["name"] == "Chelsea")
+    craven = next(t for t in pl_teams if t["name"] == "Fulham")
+    assert anfield["stadium"] == "Anfield" and anfield["pitch_length_m"] == 101.0 and anfield["pitch_width_m"] == 68.0
+    assert stamford["stadium"] == "Stamford Bridge" and stamford["pitch_length_m"] == 103.0 and stamford["pitch_width_m"] == 67.0
+    assert craven["stadium"] == "Craven Cottage" and craven["pitch_length_m"] == 100.0 and craven["pitch_width_m"] == 65.0
+
+    # 2) Initial profile has onboarding_completed=False
+    prof0 = client.get("/api/club").json()
+    assert prof0["onboarding_completed"] is False
+
+    # 3) Select Chelsea in Club Mode with theme applied
+    sel_r = client.post(
+        "/api/club/select-team",
+        json={"mode": "club", "league_id": "eng-pl", "team_id": stamford["id"], "apply_theme": True},
+    )
+    assert sel_r.status_code == 200
+    prof1 = sel_r.json()["profile"]
+    assert prof1["onboarding_completed"] is True
+    assert prof1["workspace_mode"] == "club"
+    assert prof1["club_name"] == "Chelsea"
+    assert prof1["selected_club"]["stadium"] == "Stamford Bridge"
+    assert prof1["selected_club"]["pitch_length_m"] == 103.0
+
+    # 4) Mock ESPN endpoints for Club Hub (standings + played/upcoming schedule + roster)
+    def fake_espn(url: str):
+        if "/eng.1/standings" in url:
+            return {
+                "children": [
+                    {
+                        "standings": {
+                            "entries": [
+                                {
+                                    "team": {"id": "363", "displayName": "Chelsea", "abbreviation": "CHE"},
+                                    "stats": [
+                                        {"name": "rank", "value": 2},
+                                        {"name": "gamesPlayed", "value": 15},
+                                        {"name": "wins", "value": 10},
+                                        {"name": "ties", "value": 3},
+                                        {"name": "losses", "value": 2},
+                                        {"name": "pointsFor", "value": 32},
+                                        {"name": "pointsAgainst", "value": 14},
+                                        {"name": "pointDifferential", "displayValue": "+18"},
+                                        {"name": "points", "value": 33},
+                                    ],
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        if "/eng.1/teams" in url and "/schedule" not in url and "/roster" not in url:
+            return {"sports": [{"leagues": [{"teams": [{"team": {"id": "363", "displayName": "Chelsea"}}]}]}]}
+        if "/eng.1/teams/363/schedule?fixture=true" in url:
+            return {
+                "events": [
+                    {
+                        "id": "9002",
+                        "date": "2026-01-18T15:00Z",
+                        "competitions": [
+                            {
+                                "venue": {"fullName": "Anfield"},
+                                "status": {"type": {"completed": False, "description": "Scheduled"}},
+                                "competitors": [
+                                    {"homeAway": "home", "team": {"displayName": "Liverpool", "abbreviation": "LIV"}},
+                                    {"homeAway": "away", "team": {"displayName": "Chelsea", "abbreviation": "CHE"}},
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            }
+        if "/eng.1/teams/363/schedule" in url:
+            return {
+                "events": [
+                    {
+                        "id": "9001",
+                        "date": "2026-01-10T15:00Z",
+                        "competitions": [
+                            {
+                                "venue": {"fullName": "Stamford Bridge"},
+                                "status": {"type": {"completed": True, "description": "Full Time"}},
+                                "competitors": [
+                                    {"homeAway": "home", "score": "2", "team": {"displayName": "Chelsea", "abbreviation": "CHE"}},
+                                    {"homeAway": "away", "score": "1", "team": {"displayName": "Arsenal", "abbreviation": "ARS"}},
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            }
+        if "/eng.1/teams/363/roster" in url:
+            return {"athletes": [{"fullName": "Cole Palmer", "jersey": "20", "position": {"abbreviation": "M"}}]}
+        return {}
+
+    app.state.club_intel.http_get_json = fake_espn
+    app.state.roster_fetcher.http_get_json = fake_espn
+
+    hub1 = client.get("/api/hub").json()
+    assert hub1["mode"] == "club"
+    assert hub1["club_standing"]["rank"] == 2 and hub1["club_standing"]["points"] == 33
+    assert len(hub1["fixtures"]) == 2
+    assert hub1["fixtures"][0]["matchweek"] == "Week 1"
+    assert hub1["fixtures"][0]["pitch_length_m"] == 103.0 and hub1["fixtures"][0]["pitch_width_m"] == 67.0
+    assert hub1["fixtures"][1]["matchweek"] == "Week 2"
+    assert hub1["fixtures"][1]["pitch_length_m"] == 101.0 and hub1["fixtures"][1]["pitch_width_m"] == 68.0
+    assert hub1["analyzed_count"] == 0
+
+    # 5) Analyze a demo match linked to Week 1 fixture_id & Stamford Bridge dimensions
+    fx1 = hub1["fixtures"][0]
+    j_fx = app.state.job_manager.start_demo_job(
+        title="Chelsea vs Arsenal — Week 1",
+        team_0_name="Chelsea",
+        team_1_name="Arsenal",
+        num_frames=90,
+        league_meta={
+            "country_id": "eng",
+            "country_name": "England",
+            "league_id": "eng-pl",
+            "league_name": "Premier League",
+            "matchweek": "Week 1",
+            "fixture_id": fx1["fixture_id"],
+            "stadium_name": "Stamford Bridge",
+            "pitch_length_m": 103.0,
+            "pitch_width_m": 67.0,
+        },
+        sync=True,
+    )
+    j_detail = client.get(f"/api/jobs/{j_fx['id']}").json()
+    assert j_detail["summary"]["pitch"]["stadium_name"] == "Stamford Bridge"
+    assert j_detail["summary"]["pitch"]["length_m"] == 103.0
+    assert j_detail["summary"]["pitch"]["width_m"] == 67.0
+
+    # 6) Hub now automatically links Week 1 to the local analyzed job & populates weekly_trend!
+    hub2 = client.get("/api/hub").json()
+    assert hub2["analyzed_count"] == 1
+    assert hub2["fixtures"][0]["analyzed_job_id"] == j_fx["id"]
+    assert hub2["fixtures"][0]["measured_stats"]["possession_pct"] is not None
+    assert len(hub2["weekly_trend"]) == 1
+    assert hub2["weekly_trend"][0]["job_id"] == j_fx["id"]
+
+    # 7) Switch to Free Analyst Mode
+    free_r = client.post("/api/club/select-team", json={"mode": "free"})
+    assert free_r.status_code == 200
+    assert free_r.json()["profile"]["workspace_mode"] == "free"
+    assert free_r.json()["profile"]["selected_club"] is None
+    assert client.get("/api/hub").json()["mode"] == "free"

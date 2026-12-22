@@ -18,6 +18,9 @@ DEFAULT_PROFILE: Dict[str, Any] = {
     "primary_color": "#528dff",
     "secondary_color": "#51d9c1",
     "logo_filename": None,
+    "onboarding_completed": False,
+    "workspace_mode": "free",  # "club" or "free"
+    "selected_club": None,
     "teams": [
         {
             "id": "home-club",
@@ -78,7 +81,53 @@ class ClubStore:
             logo_file = profile.get("logo_filename")
             profile["has_logo"] = bool(logo_file and (self.club_dir / logo_file).is_file())
             profile["logo_url"] = f"/api/club/logo?v={logo_file}" if profile["has_logo"] else None
+            profile.setdefault("onboarding_completed", False)
+            profile.setdefault("workspace_mode", "club" if profile.get("selected_club") else "free")
+            profile.setdefault("selected_club", None)
             return profile
+
+    def set_selected_club(
+        self,
+        club_info: Dict[str, Any],
+        apply_theme: bool = True,
+    ) -> Dict[str, Any]:
+        """Bind workspace to a real club (Club Mode), optionally applying its kit theme."""
+        with self._lock:
+            profile = self._read_profile()
+            profile["onboarding_completed"] = True
+            profile["workspace_mode"] = "club"
+            profile["selected_club"] = {
+                "country_id": club_info.get("country_id"),
+                "country_name": club_info.get("country_name"),
+                "league_id": club_info.get("league_id"),
+                "league_name": club_info.get("league_name"),
+                "team_id": club_info.get("team_id") or club_info.get("id"),
+                "team_name": club_info.get("team_name") or club_info.get("name"),
+                "short_name": club_info.get("short_name") or "CLB",
+                "home_color": _safe_hex_color(club_info.get("home_color", "#528dff")),
+                "away_color": _safe_hex_color(club_info.get("away_color", "#51d9c1"), "#51d9c1"),
+                "stadium": club_info.get("stadium"),
+                "pitch_length_m": float(club_info.get("pitch_length_m") or 105.0),
+                "pitch_width_m": float(club_info.get("pitch_width_m") or 68.0),
+            }
+            if apply_theme:
+                sc = profile["selected_club"]
+                profile["club_name"] = sc["team_name"]
+                profile["short_name"] = sc["short_name"]
+                profile["primary_color"] = sc["home_color"]
+                profile["secondary_color"] = sc["away_color"] if sc["away_color"].lower() != "#f8fafc" else "#51d9c1"
+            self._write_profile(profile)
+        return self.get_profile()
+
+    def set_free_mode(self) -> Dict[str, Any]:
+        """Continue without binding to a specific club (Free Multi-Team Analyst Mode)."""
+        with self._lock:
+            profile = self._read_profile()
+            profile["onboarding_completed"] = True
+            profile["workspace_mode"] = "free"
+            profile["selected_club"] = None
+            self._write_profile(profile)
+        return self.get_profile()
 
     def update_branding(
         self,

@@ -1669,5 +1669,258 @@ input[type="color"] {
   resize: vertical;
 }
 
+/* v0.5 Club Onboarding, Club Hub & Stadium Dimensions */
+.brand-switch-btn {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.brand-switch-btn:hover {
+  border-color: var(--club-primary);
+  color: var(--text);
+}
+
+.pitch-chip {
+  background: rgba(81, 217, 193, 0.14) !important;
+  color: var(--teal) !important;
+  text-transform: none !important;
+}
+
+.pitch-row-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.fixture-link-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: rgba(81, 217, 193, 0.12);
+  border: 1px solid rgba(81, 217, 193, 0.35);
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hub-hero {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface2) 100%);
+  border-color: rgba(82, 141, 255, 0.3);
+}
+.hub-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.hub-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.hub-mini-kpi {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hub-mini-kpi .k {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.hub-mini-kpi .v {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.hub-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1120px) {
+  .hub-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hub-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.hub-fx-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-fixtures-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 760px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hub-fixture-row {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hub-fixture-row.analyzed {
+  border-color: rgba(81, 217, 193, 0.45);
+  background: rgba(81, 217, 193, 0.05);
+}
+.hub-fixture-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.hub-fx-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hub-fx-week {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--club-primary);
+  background: rgba(82, 141, 255, 0.14);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.hub-fx-teams {
+  font-size: 14px;
+  font-weight: 700;
+}
+.hub-fx-score {
+  display: inline-block;
+  margin: 0 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+.hub-fx-stats {
+  font-size: 12px;
+  color: var(--teal);
+  font-weight: 600;
+}
+.hub-fx-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hub-standings-wrap {
+  max-height: 460px;
+  overflow-y: auto;
+}
+.hub-standings-table th,
+.hub-standings-table td {
+  padding: 7px 6px;
+  font-size: 12px;
+}
+.hub-standings-table tr.is-my-club {
+  background: rgba(82, 141, 255, 0.16);
+  font-weight: 700;
+}
+.hub-standings-table tr.is-my-club td {
+  color: var(--text);
+}
+
+.hub-squad-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.hub-squad-chip {
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.onboarding-modal-inner {
+  width: min(640px, 94vw);
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.onb-preview-card {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.onb-swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+.onb-preview-pitch {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.onb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
 
 

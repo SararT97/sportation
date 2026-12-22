@@ -183,3 +183,31 @@ def test_speed_zones_sprints_team_shape_and_heatmap_grid() -> None:
     grid = compute_heatmap_grid(df, fps=25.0, team_id=0, player_id=7)
     assert grid["samples"] == 30
     assert len(grid["cells"]) > 0
+
+
+def test_custom_stadium_pitch_dimensions_in_ml_pipeline(tmp_path: Path) -> None:
+    sample_csv = tmp_path / "craven.csv"
+    out_dir = tmp_path / "out_craven"
+    generate_sample_match_csv(sample_csv, num_frames=120, seed=11)
+
+    opts = MLPipelineOptions(
+        team_0_name="Fulham",
+        team_1_name="Chelsea",
+        stadium_name="Craven Cottage",
+        pitch_length_cm=10000.0,
+        pitch_width_cm=6500.0,
+    )
+    res = analyze_match_csv(csv_path=sample_csv, output_dir=out_dir, options=opts)
+    summary = json.loads(res.summary_json.read_text(encoding="utf-8"))
+    assert summary["pitch"]["stadium_name"] == "Craven Cottage"
+    assert summary["pitch"]["length_m"] == 100.0
+    assert summary["pitch"]["width_m"] == 65.0
+
+    replay = json.loads((out_dir / "replay.json").read_text(encoding="utf-8"))
+    assert replay["pitch_length_m"] == 100.0
+    assert replay["pitch_width_m"] == 65.0
+
+    df = pd.read_csv(sample_csv)
+    hm = compute_heatmap_grid(df, fps=25.0, team_id=0, pitch_length_cm=10000.0, pitch_width_cm=6500.0)
+    assert hm["pitch_length_m"] == 100.0
+    assert hm["pitch_width_m"] == 65.0

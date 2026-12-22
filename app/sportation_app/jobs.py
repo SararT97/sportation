@@ -473,6 +473,7 @@ class JobManager:
             return None
         summary = self.get_summary(job_id)
         fps = float((summary or {}).get("fps") or 25.0)
+        pitch = (summary or {}).get("pitch") or {}
         return compute_heatmap_grid(
             df,
             fps=fps,
@@ -480,6 +481,8 @@ class JobManager:
             player_id=player_id,
             start_sec=start_sec,
             end_sec=end_sec,
+            pitch_length_cm=float(pitch.get("length_m") or 105.0) * 100.0,
+            pitch_width_cm=float(pitch.get("width_m") or 68.0) * 100.0,
         )
 
     def get_player_profile(self, job_id: str, team_id: int, player_id: int) -> Optional[Dict[str, Any]]:
@@ -624,6 +627,10 @@ class JobManager:
             "league_name": None,
             "season": None,
             "matchweek": None,
+            "fixture_id": None,
+            "stadium_name": None,
+            "pitch_length_m": 105.0,
+            "pitch_width_m": 68.0,
             "status": "queued",
             "stage": "queued",
             "progress_pct": 0.0,
@@ -690,6 +697,9 @@ class JobManager:
                         team_1_name=team_1_name,
                         team_0_color=team_0_color,
                         team_1_color=team_1_color,
+                        stadium_name=job.get("stadium_name"),
+                        pitch_length_cm=float(job.get("pitch_length_m") or 105.0) * 100.0,
+                        pitch_width_cm=float(job.get("pitch_width_m") or 68.0) * 100.0,
                     ),
                     progress_callback=_ml_cb,
                 )
@@ -761,6 +771,9 @@ class JobManager:
                         team_1_name=team_1_name,
                         team_0_color=team_0_color,
                         team_1_color=team_1_color,
+                        stadium_name=job.get("stadium_name"),
+                        pitch_length_cm=float(job.get("pitch_length_m") or 105.0) * 100.0,
+                        pitch_width_cm=float(job.get("pitch_width_m") or 68.0) * 100.0,
                     ),
                     progress_callback=_ml_cb,
                 )
@@ -849,6 +862,9 @@ class JobManager:
             "player_model": player_model,
             "pitch_model": pitch_model,
             "ball_model": ball_model,
+            "stadium_name": (league_meta or {}).get("stadium_name"),
+            "pitch_length_m": float((league_meta or {}).get("pitch_length_m") or 105.0),
+            "pitch_width_m": float((league_meta or {}).get("pitch_width_m") or 68.0),
         }
         with self._lock:
             self._video_configs[jid] = cfg
@@ -942,6 +958,8 @@ class JobManager:
                     thumbnails_dir=str(job_dir / "players"),
                     preview_path=str(job_dir / "preview.jpg"),
                     preview_interval_sec=1.0,
+                    pitch_length_m=float(cfg.get("pitch_length_m") or 105.0),
+                    pitch_width_m=float(cfg.get("pitch_width_m") or 68.0),
                     save_analytics_tracks=True,
                     save_video=True,
                     team_colors=[
@@ -995,6 +1013,9 @@ class JobManager:
                         team_1_name=cfg["team_1_name"],
                         team_0_color=cfg["team_0_color"],
                         team_1_color=cfg["team_1_color"],
+                        stadium_name=cfg.get("stadium_name"),
+                        pitch_length_cm=float(cfg.get("pitch_length_m") or 105.0) * 100.0,
+                        pitch_width_cm=float(cfg.get("pitch_width_m") or 68.0) * 100.0,
                     ),
                     progress_callback=_ml_cb,
                 )
@@ -1136,6 +1157,9 @@ class JobManager:
                 team_0_color=job["team_0_color"],
                 team_1_color=job["team_1_color"],
                 team_0_attacks_right=atk_override,
+                stadium_name=job.get("stadium_name"),
+                pitch_length_cm=float(job.get("pitch_length_m") or 105.0) * 100.0,
+                pitch_width_cm=float(job.get("pitch_width_m") or 68.0) * 100.0,
             )
             if shot_speed_m_per_s is not None:
                 opts.shot_cross_speed_threshold_m_per_s = float(shot_speed_m_per_s)

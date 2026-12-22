@@ -32,6 +32,8 @@ def _convex_hull_area_m2(pts_m: np.ndarray) -> float:
 def compute_team_shape_for_frame(
     pts_cm: np.ndarray,
     attacks_right: bool = True,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Dict[str, Optional[float]]:
     """Compute team width, depth, compactness (hull m^2), and defensive line height (m)."""
     if len(pts_cm) < 2:
@@ -44,9 +46,11 @@ def compute_team_shape_for_frame(
             "centroid_y_m": None,
         }
 
+    pitch_l_m = float(pitch_length_cm) / 100.0
+    pitch_w_m = float(pitch_width_cm) / 100.0
     pts_m = pts_cm.astype(np.float64) / 100.0
-    xs = np.clip(pts_m[:, 0], 0.0, PITCH_LENGTH_CM / 100.0)
-    ys = np.clip(pts_m[:, 1], 0.0, PITCH_WIDTH_CM / 100.0)
+    xs = np.clip(pts_m[:, 0], 0.0, pitch_l_m)
+    ys = np.clip(pts_m[:, 1], 0.0, pitch_w_m)
     clipped = np.column_stack([xs, ys])
 
     width_m = round(float(ys.max() - ys.min()), 2)
@@ -60,7 +64,7 @@ def compute_team_shape_for_frame(
         def_line_m = float(deepest.mean())
     else:
         deepest = np.sort(xs)[-k:]
-        def_line_m = float((PITCH_LENGTH_CM / 100.0) - deepest.mean())
+        def_line_m = float(pitch_l_m - deepest.mean())
 
     return {
         "width_m": width_m,
@@ -77,6 +81,8 @@ def compute_timeline_payload(
     possession_df: pd.DataFrame,
     fps: float,
     directions: Optional[Dict[str, Any]] = None,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Dict[str, Any]:
     """Build 1 Hz match timeline: rolling possession, team width/depth/compactness/defensive line."""
     fps = max(float(fps or 25.0), 1e-6)
@@ -149,7 +155,12 @@ def compute_timeline_payload(
                 t_grp = grp[grp["team_id"] == tid]
                 pts = t_grp[["position_x", "position_y"]].to_numpy(dtype=np.float64)
                 atk_r = team_attacks_right_at_frame(directions, tid, f_rep)
-                sh = compute_team_shape_for_frame(pts, attacks_right=atk_r)
+                sh = compute_team_shape_for_frame(
+                    pts,
+                    attacks_right=atk_r,
+                    pitch_length_cm=pitch_length_cm,
+                    pitch_width_cm=pitch_width_cm,
+                )
                 if "speed" in t_grp.columns and t_grp["speed"].notna().any():
                     sp = t_grp["speed"].dropna().astype(float) * 0.036
                     sp = sp[sp <= 40.0]
@@ -215,6 +226,8 @@ def build_replay_payload(
     df: pd.DataFrame,
     fps: float,
     target_hz: float = 5.0,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Dict[str, Any]:
     """Build compact 5 Hz 2D tactical replay data synced to video timestamps."""
     fps = max(float(fps or 25.0), 1e-6)
@@ -225,8 +238,8 @@ def build_replay_payload(
         return {
             "fps": round(fps, 3),
             "sample_step": step,
-            "pitch_length_m": PITCH_LENGTH_CM / 100.0,
-            "pitch_width_m": PITCH_WIDTH_CM / 100.0,
+            "pitch_length_m": round(float(pitch_length_cm) / 100.0, 2),
+            "pitch_width_m": round(float(pitch_width_cm) / 100.0, 2),
             "frames": [],
         }
 
@@ -266,8 +279,8 @@ def build_replay_payload(
     return {
         "fps": round(fps, 3),
         "sample_step": step,
-        "pitch_length_m": PITCH_LENGTH_CM / 100.0,
-        "pitch_width_m": PITCH_WIDTH_CM / 100.0,
+        "pitch_length_m": round(float(pitch_length_cm) / 100.0, 2),
+        "pitch_width_m": round(float(pitch_width_cm) / 100.0, 2),
         "frames": frames_out,
     }
 
@@ -333,9 +346,13 @@ def build_events_payload(
 def build_pass_network_payload(
     df: pd.DataFrame,
     pass_coords_df: pd.DataFrame,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Dict[str, Any]:
     """Return average player coordinates and directed pass counts for interactive pass networks."""
     out: Dict[str, Any] = {}
+    pitch_l_m = float(pitch_length_cm) / 100.0
+    pitch_w_m = float(pitch_width_cm) / 100.0
     valid = df.dropna(subset=["team_id", "tracker_id", "position_x", "position_y"])
     for tid in (0, 1):
         t_df = valid[(valid["team_id"] == tid) & (valid["tracker_id"] > 0)]
@@ -343,8 +360,8 @@ def build_pass_network_payload(
         pos_map: Dict[int, Tuple[float, float]] = {}
         if not t_df.empty:
             for pid, grp in t_df.groupby("tracker_id"):
-                xm = round(float(np.clip(grp["position_x"].mean() / 100.0, 0.0, 105.0)), 2)
-                ym = round(float(np.clip(grp["position_y"].mean() / 100.0, 0.0, 68.0)), 2)
+                xm = round(float(np.clip(grp["position_x"].mean() / 100.0, 0.0, pitch_l_m)), 2)
+                ym = round(float(np.clip(grp["position_y"].mean() / 100.0, 0.0, pitch_w_m)), 2)
                 pos_map[int(pid)] = (xm, ym)
 
         edges: List[Dict[str, Any]] = []
@@ -378,6 +395,8 @@ def compute_heatmap_grid(
     end_sec: Optional[float] = None,
     nx: int = 52,
     ny: int = 34,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> Dict[str, Any]:
     """Compute a smoothed 2D pitch heatmap grid for interactive ECharts rendering."""
     fps = max(float(fps or 25.0), 1e-6)
@@ -395,17 +414,28 @@ def compute_heatmap_grid(
     if end_sec is not None:
         sub = sub[sub["frame"] <= int(round(float(end_sec) * fps))]
 
-    if sub.empty:
-        return {"nx": nx, "ny": ny, "max_val": 0.0, "samples": 0, "cells": []}
+    pitch_l_m = round(float(pitch_length_cm) / 100.0, 2)
+    pitch_w_m = round(float(pitch_width_cm) / 100.0, 2)
 
-    xs = np.clip(sub["position_x"].to_numpy(dtype=np.float64), 0.0, PITCH_LENGTH_CM)
-    ys = np.clip(sub["position_y"].to_numpy(dtype=np.float64), 0.0, PITCH_WIDTH_CM)
+    if sub.empty:
+        return {
+            "nx": nx,
+            "ny": ny,
+            "pitch_length_m": pitch_l_m,
+            "pitch_width_m": pitch_w_m,
+            "max_val": 0.0,
+            "samples": 0,
+            "cells": [],
+        }
+
+    xs = np.clip(sub["position_x"].to_numpy(dtype=np.float64), 0.0, float(pitch_length_cm))
+    ys = np.clip(sub["position_y"].to_numpy(dtype=np.float64), 0.0, float(pitch_width_cm))
 
     hist, _, _ = np.histogram2d(
         xs,
         ys,
         bins=[nx, ny],
-        range=[[0.0, PITCH_LENGTH_CM], [0.0, PITCH_WIDTH_CM]],
+        range=[[0.0, float(pitch_length_cm)], [0.0, float(pitch_width_cm)]],
     )
     try:
         from scipy.ndimage import gaussian_filter
@@ -427,6 +457,8 @@ def compute_heatmap_grid(
     return {
         "nx": nx,
         "ny": ny,
+        "pitch_length_m": pitch_l_m,
+        "pitch_width_m": pitch_w_m,
         "max_val": round(max_val, 3),
         "samples": int(len(sub)),
         "cells": cells,

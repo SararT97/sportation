@@ -117,6 +117,9 @@ class PipelineOptions:
     preview_path: Optional[str] = None
     preview_interval_sec: float = 1.0
     preview_width: int = 640
+    # Real stadium pitch dimensions in meters (FIFA default: 105m x 68m; e.g. Anfield 101x68, Stamford Bridge 103x67)
+    pitch_length_m: float = 105.0
+    pitch_width_m: float = 68.0
 
 
 def resolve_device(requested: Optional[str] = None) -> str:

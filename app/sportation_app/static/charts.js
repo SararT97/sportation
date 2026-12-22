@@ -152,11 +152,13 @@
     });
   }
 
-  function renderInteractiveHeatmap(el, grid, accentColor) {
+  function renderInteractiveHeatmap(el, grid, accentColor, pitchMeta) {
     const chart = getChart(el);
     if (!chart) return;
     const nx = grid?.nx || 52;
     const ny = grid?.ny || 34;
+    const pitchL = Number(grid?.pitch_length_m || pitchMeta?.length_m || 105.0);
+    const pitchW = Number(grid?.pitch_width_m || pitchMeta?.width_m || 68.0);
     const cells = grid?.cells || [];
 
     chart.setOption({
@@ -167,8 +169,8 @@
         borderColor: "#2b3035",
         textStyle: { color: "#eef1f4", fontSize: 11 },
         formatter: (p) => {
-          const xm = ((p.value[0] / nx) * 105).toFixed(1);
-          const ym = ((p.value[1] / ny) * 68).toFixed(1);
+          const xm = ((p.value[0] / nx) * pitchL).toFixed(1);
+          const ym = ((p.value[1] / ny) * pitchW).toFixed(1);
           return `Pitch (${xm}m, ${ym}m)<br/>Intensity: <b>${Math.round(p.value[2] * 100)}%</b>`;
         },
       },
@@ -246,8 +248,8 @@
         },
       },
       grid: { left: 16, right: 16, top: 16, bottom: 16 },
-      xAxis: { type: "value", min: 0, max: 105, show: false },
-      yAxis: { type: "value", min: 0, max: 68, inverse: true, show: false },
+      xAxis: { type: "value", min: 0, max: Number(summary?.pitch?.length_m || 105), show: false },
+      yAxis: { type: "value", min: 0, max: Number(summary?.pitch?.width_m || 68), inverse: true, show: false },
       series: [
         {
           type: "graph",
@@ -411,6 +413,84 @@
     });
   }
 
+  function renderWeeklyTrendChart(el, weeklyTrend, clubColor, onOpenJob) {
+    const chart = getChart(el);
+    if (!chart) return;
+    const items = weeklyTrend || [];
+    const primary = clubColor || "#528dff";
+
+    chart.setOption({
+      backgroundColor: "transparent",
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "#181b1e",
+        borderColor: "#2b3035",
+        textStyle: { color: "#eef1f4", fontSize: 12 },
+        formatter: (params) => {
+          if (!params.length) return "";
+          const row = items[params[0].dataIndex];
+          if (!row) return "";
+          return `<strong>${row.matchweek} — ${row.label}</strong> (click to open)<br/>
+            Possession: <b>${row.possession_pct}%</b><br/>
+            Running Distance: <b>${row.distance_km} km</b><br/>
+            Pass Accuracy: <b>${row.pass_accuracy_pct}%</b>`;
+        },
+      },
+      legend: {
+        data: ["Possession %", "Distance (km)"],
+        textStyle: { color: "#929ba5" },
+        top: 0,
+      },
+      grid: { left: 46, right: 48, top: 34, bottom: 28 },
+      xAxis: {
+        type: "category",
+        data: items.map((r) => r.label),
+        axisLabel: { color: "#929ba5", fontSize: 11 },
+        axisLine: { lineStyle: { color: "#2b3035" } },
+      },
+      yAxis: [
+        {
+          type: "value",
+          min: 0,
+          max: 100,
+          axisLabel: { color: "#929ba5", formatter: "{value}%" },
+          splitLine: { lineStyle: { color: "#23282d" } },
+        },
+        {
+          type: "value",
+          axisLabel: { color: "#51d9c1", formatter: "{value} km" },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: "Possession %",
+          type: "bar",
+          barMaxWidth: 34,
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0], opacity: 0.85 },
+          data: items.map((r) => r.possession_pct),
+        },
+        {
+          name: "Distance (km)",
+          type: "line",
+          yAxisIndex: 1,
+          smooth: true,
+          symbolSize: 8,
+          lineStyle: { width: 2.5, color: "#51d9c1" },
+          itemStyle: { color: "#51d9c1" },
+          data: items.map((r) => r.distance_km),
+        },
+      ],
+    });
+    chart.off("click");
+    if (onOpenJob) {
+      chart.on("click", (params) => {
+        const row = items[params.dataIndex];
+        if (row?.job_id) onOpenJob(row.job_id);
+      });
+    }
+  }
+
   window.SportationCharts = {
     renderPossessionTimeline,
     renderTeamShapeChart,
@@ -419,5 +499,6 @@
     renderSpeedZones,
     renderPerMinuteDistance,
     renderCompareRadar,
+    renderWeeklyTrendChart,
   };
 })();

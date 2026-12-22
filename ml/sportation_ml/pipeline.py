@@ -145,7 +145,11 @@ def analyze_match_csv(
     )
     data_files["passes_with_coordinates"] = passes_csv
 
-    zone_counts = analyze_pass_zones(pass_coords_df, directions=directions)
+    zone_counts = analyze_pass_zones(
+        pass_coords_df,
+        directions=directions,
+        pitch_length_cm=opts.pitch_length_cm,
+    )
     zones_csv = data_dir / "pass_zones.csv"
     zone_counts.to_csv(zones_csv)
     data_files["pass_zones"] = zones_csv
@@ -173,6 +177,8 @@ def analyze_match_csv(
         speed_threshold=shot_thresh_cm_per_frame,
         output_path=shots_csv,
         directions=directions,
+        pitch_length_cm=opts.pitch_length_cm,
+        pitch_width_cm=opts.pitch_width_cm,
     )
     data_files["shots_and_crosses"] = shots_csv
 
@@ -180,12 +186,25 @@ def analyze_match_csv(
     timeline_payload: Dict[str, Any] = {"interval_sec": 1, "points": [], "team_averages": {"0": {}, "1": {}}}
     pass_network_payload: Dict[str, Any] = {"0": {"nodes": [], "edges": []}, "1": {"nodes": [], "edges": []}}
     if opts.generate_interactive_data:
-        replay_payload = build_replay_payload(df, fps=opts.fps, target_hz=5.0)
+        replay_payload = build_replay_payload(
+            df,
+            fps=opts.fps,
+            target_hz=5.0,
+            pitch_length_cm=opts.pitch_length_cm,
+            pitch_width_cm=opts.pitch_width_cm,
+        )
         replay_path = out_dir / "replay.json"
         replay_path.write_text(json.dumps(replay_payload, separators=(",", ":")), encoding="utf-8")
         data_files["replay"] = replay_path
 
-        timeline_payload = compute_timeline_payload(df, possession_df, fps=opts.fps, directions=directions)
+        timeline_payload = compute_timeline_payload(
+            df,
+            possession_df,
+            fps=opts.fps,
+            directions=directions,
+            pitch_length_cm=opts.pitch_length_cm,
+            pitch_width_cm=opts.pitch_width_cm,
+        )
         timeline_path = out_dir / "timeline.json"
         timeline_path.write_text(json.dumps(timeline_payload, separators=(",", ":")), encoding="utf-8")
         data_files["timeline"] = timeline_path
@@ -195,7 +214,12 @@ def analyze_match_csv(
         events_path.write_text(json.dumps({"events": events_payload}, separators=(",", ":")), encoding="utf-8")
         data_files["events"] = events_path
 
-        pass_network_payload = build_pass_network_payload(df, pass_coords_df)
+        pass_network_payload = build_pass_network_payload(
+            df,
+            pass_coords_df,
+            pitch_length_cm=opts.pitch_length_cm,
+            pitch_width_cm=opts.pitch_width_cm,
+        )
 
     # 6) Tactical Visualizations
     charts: Dict[str, Path] = {}
@@ -331,6 +355,11 @@ def analyze_match_csv(
         "total_frames": total_frames,
         "fps": opts.fps,
         "duration_seconds": duration_sec,
+        "pitch": {
+            "stadium_name": opts.stadium_name,
+            "length_m": round(float(opts.pitch_length_cm) / 100.0, 2),
+            "width_m": round(float(opts.pitch_width_cm) / 100.0, 2),
+        },
         "attack_directions": directions,
         "teams": {
             "0": _team_summary(0, opts.team_0_name, opts.team_0_color, t0_poss_pct),

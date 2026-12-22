@@ -175,10 +175,11 @@ def classify_third_adjusted(
     x_pos: float,
     team_id: int,
     attacks_right: Optional[bool] = None,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
 ) -> str:
-    """Classify a pitch X coordinate (cm, 0..10500) into defensive / middle / attacking third."""
-    t1 = PITCH_LENGTH_CM / 3.0  # 3500 cm
-    t2 = 2.0 * PITCH_LENGTH_CM / 3.0  # 7000 cm
+    """Classify a pitch X coordinate (cm, 0..pitch_length_cm) into defensive / middle / attacking third."""
+    t1 = float(pitch_length_cm) / 3.0
+    t2 = 2.0 * float(pitch_length_cm) / 3.0
     go_right = (int(team_id) == 0) if attacks_right is None else bool(attacks_right)
     if go_right:
         if x_pos < t1:
@@ -196,6 +197,7 @@ def classify_third_adjusted(
 def analyze_pass_zones(
     pass_coordinates_df: pd.DataFrame,
     directions: Optional[Dict[str, Any]] = None,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
 ) -> pd.DataFrame:
     """Count successful passes per team across defensive, middle, and attacking thirds."""
     zones = ["defensive", "middle", "attacking"]
@@ -222,6 +224,7 @@ def analyze_pass_zones(
             x,
             t,
             attacks_right=team_attacks_right_at_frame(directions, int(t), f) if directions else None,
+            pitch_length_cm=pitch_length_cm,
         )
         for x, t, f in zip(successful["from_x"], successful["from_team"], frames_col)
     ]
@@ -282,12 +285,14 @@ def detect_shots_and_crosses(
     speed_threshold: float = 120.0,
     output_path: Optional[str | Path] = None,
     directions: Optional[Dict[str, Any]] = None,
+    pitch_length_cm: float = PITCH_LENGTH_CM,
+    pitch_width_cm: float = PITCH_WIDTH_CM,
 ) -> pd.DataFrame:
     """Detect high-velocity ball releases as `shot` (central attacking corridor) or `cross`.
 
-    Uses centimeter-consistent pitch geometry (`10500 x 6800` cm):
-    - Central corridor: `0.25 * W <= y <= 0.75 * W` (`1700..5100 cm`)
-    - Attacking zone: `x > 7500 cm` when attacking right, `x < 3000 cm` when attacking left.
+    Uses stadium-aware centimeter pitch geometry (`pitch_length_cm x pitch_width_cm`):
+    - Central corridor: `0.25 * W <= y <= 0.75 * W`
+    - Attacking zone: within 30m of opponent goal line.
     """
     cols = ["frame", "player_id", "team_id", "x", "y", "event", "speed"]
     if possession_df.empty or ball_speed_df.empty:
@@ -302,8 +307,10 @@ def detect_shots_and_crosses(
         for r in ball_speed_df.dropna(subset=["speed"]).itertuples(index=False)
     }
 
-    y_low = 0.25 * PITCH_WIDTH_CM
-    y_high = 0.75 * PITCH_WIDTH_CM
+    y_low = 0.25 * float(pitch_width_cm)
+    y_high = 0.75 * float(pitch_width_cm)
+    right_goal_zone_x = float(pitch_length_cm) - 3000.0
+    left_goal_zone_x = 3000.0
 
     events: List[Dict[str, Any]] = []
     poss_records = possession_df.sort_values("frame").to_dict("records")
@@ -321,9 +328,9 @@ def detect_shots_and_crosses(
                 prev_team = poss_records[i - 1].get("team_id")
                 if pd.notna(prev_team):
                     atk_right = team_attacks_right_at_frame(directions, int(prev_team), frame)
-                    in_goal_zone = bx > 7500.0 if atk_right else bx < 3000.0
+                    in_goal_zone = bx > right_goal_zone_x if atk_right else bx < left_goal_zone_x
                 else:
-                    in_goal_zone = bx > 7500.0 or bx < 3000.0
+                    in_goal_zone = bx > right_goal_zone_x or bx < left_goal_zone_x
                 in_central_corridor = y_low <= by <= y_high
                 event_type = "shot" if (in_goal_zone and in_central_corridor) else "cross"
                 events.append(

@@ -15,10 +15,11 @@
             <img id="brandLogoImg" class="brand-logo-img hidden" alt="Club Logo" />
             <div id="brandLogoFallback" class="brand-logo-fallback">SPT</div>
           </div>
-          <div class="brand-meta">
+          <div class="brand-meta" style="min-width:0;flex:1">
             <div class="brand-title" id="brandClubName">Sportation Club</div>
-            <div class="brand-sub">Powered by Sportation CV + ML</div>
+            <div class="brand-sub" id="brandSubText">Powered by Sportation CV + ML</div>
           </div>
+          <button type="button" class="brand-switch-btn" id="openOnboardingBtn" title="Choose or Switch Club / Mode">⇄</button>
         </div>
 
         <div class="lang-switch">
@@ -28,6 +29,10 @@
         </div>
 
         <nav class="nav-list">
+          <button type="button" class="nav-btn hidden" data-view="hub" id="navHubBtn">
+            <span class="nav-dot"></span>
+            <span data-i18n="nav_hub">Club Hub</span>
+          </button>
           <button type="button" class="nav-btn active" data-view="analyze">
             <span class="nav-dot"></span>
             <span data-i18n="nav_analyze">New Match Analysis</span>
@@ -81,6 +86,134 @@
 
       <!-- Main Workspace -->
       <main class="main-content">
+        <!-- VIEW 0: CLUB HUB (Active in Club Mode) -->
+        <section class="view" id="view-hub">
+          <div class="card hub-hero" id="hubHeroCard">
+            <div class="hub-hero-top">
+              <div>
+                <div class="match-badges" style="margin-bottom:8px">
+                  <span class="meta-chip league-chip" id="hubLeagueBadge">League</span>
+                  <span class="meta-chip pitch-chip" id="hubStadiumBadge">🏟 105m × 68m</span>
+                  <span class="status-badge hidden" id="hubWeekBadge">Week —</span>
+                </div>
+                <h1 id="hubClubName" style="margin:0 0 4px">Club Hub</h1>
+                <p class="subtitle" id="hubNextMatchLine">Loading live league table &amp; matchweek fixtures...</p>
+              </div>
+              <div class="header-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="hubSwitchClubBtn" data-i18n="switch_club_btn">
+                  ⇄ Switch Club
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="refreshHubBtn" data-i18n="hub_refresh_btn">
+                  ↻ Refresh Live Data
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="hubQuickUploadBtn" data-i18n="hub_upload_btn">
+                  + Upload Match Video
+                </button>
+              </div>
+            </div>
+
+            <div class="hub-kpi-strip">
+              <div class="hub-mini-kpi">
+                <span class="k" data-i18n="hub_kpi_rank">League Rank</span>
+                <strong class="v" id="hubKpiRank">—</strong>
+                <span class="hint-text" id="hubKpiRecord">—</span>
+              </div>
+              <div class="hub-mini-kpi">
+                <span class="k" data-i18n="hub_kpi_points">Points &amp; GD</span>
+                <strong class="v" id="hubKpiPoints">—</strong>
+                <span class="hint-text" id="hubKpiGoals">—</span>
+              </div>
+              <div class="hub-mini-kpi">
+                <span class="k" data-i18n="hub_kpi_stadium">Home Pitch Dimensions</span>
+                <strong class="v" id="hubKpiPitch">105m × 68m</strong>
+                <span class="hint-text" id="hubKpiStadiumName">—</span>
+              </div>
+              <div class="hub-mini-kpi">
+                <span class="k" data-i18n="hub_kpi_analyzed">Analyzed Matchweeks</span>
+                <strong class="v" id="hubKpiAnalyzed">0</strong>
+                <span class="hint-text" id="hubKpiSquadCount">0 squad players</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Weekly Analyzed Performance Trend -->
+          <div class="card">
+            <div class="card-head-row">
+              <div>
+                <h3 style="margin:0" data-i18n="hub_trend_title">Weekly Analyzed Performance Trend</h3>
+                <span class="hint-text" data-i18n="hub_trend_sub">Tracks measured possession % &amp; team running distance across your locally analyzed matchweeks</span>
+              </div>
+            </div>
+            <div id="hubTrendEmpty" class="empty-hint" style="padding:18px 0">
+              No analyzed matchweeks yet. Click "📹 Upload &amp; Analyze Video" on any fixture below to build your club's season trend.
+            </div>
+            <div id="hubWeeklyTrendChart" class="echart-box hidden" style="height: 240px; margin-top: 8px"></div>
+          </div>
+
+          <!-- Main 2-Column Club Hub Grid -->
+          <div class="hub-main-grid">
+            <!-- Left: Season Fixtures & Matchweek Tracker -->
+            <div class="card" style="margin-bottom:0">
+              <div class="card-head-row" style="flex-wrap:wrap;gap:10px;margin-bottom:12px">
+                <div>
+                  <h3 style="margin:0" data-i18n="hub_fixtures_title">Season Fixtures &amp; Matchweeks</h3>
+                  <span class="hint-text" id="hubFixturesMeta">Upload video directly to any matchweek — stadium dimensions &amp; teams auto-fill</span>
+                </div>
+                <div class="hub-fx-controls">
+                  <div class="lib-filters">
+                    <button type="button" class="pill-btn active" data-hub-fx-filter="all">All</button>
+                    <button type="button" class="pill-btn" data-hub-fx-filter="played">Played</button>
+                    <button type="button" class="pill-btn" data-hub-fx-filter="upcoming">Upcoming</button>
+                    <button type="button" class="pill-btn" data-hub-fx-filter="analyzed">Analyzed</button>
+                  </div>
+                  <input type="text" id="hubFixtureSearch" class="lib-search" placeholder="Search week or opponent..." style="width:170px" />
+                </div>
+              </div>
+              <div class="hub-fixtures-list" id="hubFixturesList">
+                <div class="empty-hint">Loading fixtures...</div>
+              </div>
+            </div>
+
+            <!-- Right: Live League Table + Club Squad -->
+            <div class="hub-side-stack">
+              <div class="card" style="margin-bottom:0">
+                <div class="card-head-row" style="margin-bottom:10px">
+                  <h3 style="margin:0" data-i18n="hub_standings_title">Live League Standings</h3>
+                  <span class="hint-text" id="hubStandingsMeta"></span>
+                </div>
+                <div class="table-wrap hub-standings-wrap">
+                  <table class="data-table hub-standings-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Club</th>
+                        <th>P</th>
+                        <th>W</th>
+                        <th>D</th>
+                        <th>L</th>
+                        <th>GD</th>
+                        <th>Pts</th>
+                      </tr>
+                    </thead>
+                    <tbody id="hubStandingsBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card" style="margin-bottom:0">
+                <div class="card-head-row" style="margin-bottom:10px">
+                  <div>
+                    <h3 style="margin:0" data-i18n="hub_squad_title">Squad Roster</h3>
+                    <span class="hint-text" id="hubSquadMeta">Auto-fetched for tracker ID assignment</span>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="hubOpenStudioBtn">Studio →</button>
+                </div>
+                <div class="hub-squad-chips" id="hubSquadList"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW 1: NEW MATCH ANALYSIS (3-Step Wizard) -->
         <section class="view active" id="view-analyze">
           <header class="page-header">
@@ -168,6 +301,11 @@
               </div>
               <input type="hidden" name="team_0_id" id="videoTeam0Id" />
               <input type="hidden" name="team_1_id" id="videoTeam1Id" />
+              <input type="hidden" name="fixture_id" id="videoFixtureId" />
+              <div class="fixture-link-banner hidden" id="videoFixtureBanner">
+                <span id="videoFixtureBannerText"></span>
+                <button type="button" class="icon-btn" id="clearVideoFixtureBtn" title="Clear linked fixture">✕</button>
+              </div>
               <div class="form-row two-col">
                 <div class="field">
                   <div class="label-with-kits">
@@ -199,6 +337,27 @@
                 </div>
               </div>
               <div class="clash-notice hidden" id="videoKitClashNotice"></div>
+
+              <!-- Stadium & Exact Pitch Dimensions (Auto-filled from Home Team, Editable) -->
+              <div class="pitch-row-box">
+                <div class="form-row three-col">
+                  <div class="field">
+                    <label data-i18n="stadium_label">Stadium / Venue</label>
+                    <input type="text" name="stadium_name" id="videoStadiumName" placeholder="e.g. RAMS Park / Anfield" />
+                  </div>
+                  <div class="field">
+                    <label data-i18n="pitch_length_label">Pitch Length (m)</label>
+                    <input type="number" name="pitch_length_m" id="videoPitchLength" value="105" min="80" max="130" step="0.5" />
+                  </div>
+                  <div class="field">
+                    <label data-i18n="pitch_width_label">Pitch Width (m)</label>
+                    <input type="number" name="pitch_width_m" id="videoPitchWidth" value="68" min="45" max="100" step="0.5" />
+                  </div>
+                </div>
+                <div class="hint-text" style="margin-top:6px" data-i18n="pitch_dim_hint">
+                  Real stadium pitch dimensions calibrate 2D homography, sprint speed, and running distance accuracy (editable).
+                </div>
+              </div>
 
               <!-- Click-to-pick jersey color canvas -->
               <div class="eyedropper-box hidden" id="eyedropperBox">
@@ -326,6 +485,7 @@
             </div>
             <input type="hidden" name="team_0_id" id="csvTeam0Id" />
             <input type="hidden" name="team_1_id" id="csvTeam1Id" />
+            <input type="hidden" name="fixture_id" id="csvFixtureId" />
 
             <div class="form-row two-col">
               <div class="field">
@@ -354,6 +514,21 @@
                   <input type="text" name="team_1_name" id="csvTeam1Name" value="Opponent FC" />
                   <input type="color" name="team_1_color" id="csvTeam1Color" value="#ed8996" />
                 </div>
+              </div>
+            </div>
+
+            <div class="form-row three-col">
+              <div class="field">
+                <label data-i18n="stadium_label">Stadium / Venue</label>
+                <input type="text" name="stadium_name" id="csvStadiumName" placeholder="e.g. Stamford Bridge" />
+              </div>
+              <div class="field">
+                <label data-i18n="pitch_length_label">Pitch Length (m)</label>
+                <input type="number" name="pitch_length_m" id="csvPitchLength" value="105" min="80" max="130" step="0.5" />
+              </div>
+              <div class="field">
+                <label data-i18n="pitch_width_label">Pitch Width (m)</label>
+                <input type="number" name="pitch_width_m" id="csvPitchWidth" value="68" min="45" max="100" step="0.5" />
               </div>
             </div>
 
@@ -401,6 +576,7 @@
                   <span class="status-badge" id="dashStatusBadge">COMPLETED</span>
                   <span class="meta-chip" id="dashModeChip">DEMO</span>
                   <span class="meta-chip league-chip hidden" id="dashLeagueChip"></span>
+                  <span class="meta-chip pitch-chip hidden" id="dashPitchChip"></span>
                   <span class="meta-chip hidden" id="dashDirectionChip"></span>
                 </div>
                 <div class="title-edit-row">
@@ -1101,6 +1277,59 @@
           <div id="drawerEventsList" class="events-list compact"></div>
         </div>
       </aside>
+    </div>
+
+    <!-- Choose Your Club Onboarding Modal -->
+    <div class="lightbox hidden" id="clubOnboardingModal">
+      <div class="lightbox-inner onboarding-modal-inner">
+        <div class="lightbox-bar">
+          <div>
+            <strong style="font-size:16px" data-i18n="onb_title">Choose Your Club</strong>
+            <div class="subtitle" data-i18n="onb_sub">
+              Bind Sportation to your club for automatic stadium dimensions, live league standings, matchweek fixtures, and squad rosters — or continue in Free Analyst Mode.
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="closeOnboardingBtn">✕</button>
+        </div>
+
+        <div class="form-row three-col" style="margin-top:14px">
+          <div class="field">
+            <label data-i18n="country_label">Country</label>
+            <select id="onbCountrySelect"></select>
+          </div>
+          <div class="field">
+            <label data-i18n="league_label">League</label>
+            <select id="onbLeagueSelect"></select>
+          </div>
+          <div class="field">
+            <label data-i18n="onb_club_label">Club</label>
+            <select id="onbTeamSelect"></select>
+          </div>
+        </div>
+
+        <div class="onb-preview-card" id="onbClubPreview">
+          <div class="onb-swatch" id="onbClubSwatch"></div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:16px;font-weight:700" id="onbPreviewName">Select a club</div>
+            <div class="hint-text" id="onbPreviewMeta">League • Country</div>
+            <div class="onb-preview-pitch" id="onbPreviewPitch">🏟 105m × 68m</div>
+          </div>
+        </div>
+
+        <label class="toggle" style="margin:12px 0">
+          <input type="checkbox" id="onbApplyThemeChk" checked />
+          <span data-i18n="onb_apply_theme">Apply club kit colors to workspace theme</span>
+        </label>
+
+        <div class="onb-actions">
+          <button type="button" class="btn btn-primary" id="onbSelectClubBtn" data-i18n="onb_continue_club">
+            Continue with Selected Club
+          </button>
+          <button type="button" class="btn btn-secondary" id="onbFreeModeBtn" data-i18n="onb_continue_free">
+            Continue Without Selecting a Club (Free Analyst Mode)
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Player Comparison Modal -->
